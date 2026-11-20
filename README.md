@@ -39,6 +39,7 @@ make demo
 | Веб-версия приложения | https://sabyr-three.vercel.app — ходит в API, указанный в «Демо-меню» (по умолчанию `http://localhost:8000`, то есть в стенд на вашей машине) |
 | Проверка сценария по HTTP | `python scripts/demo_check.py` |
 | Чистый лист перед повторным показом | `make demo-reset` (новый реестр + свежие данные) |
+| Живое демо с добровольцем из зала | `/stage/` — экран сцены с QR, `/stage/control.html` — пульт ведущего; подробности — [docs/stage-demo.md](docs/stage-demo.md) |
 
 Порты заняты другими проектами — поменяйте `API_PORT`, `DB_PORT`, `LEDGER_PORT` в `.env`.
 
@@ -46,6 +47,9 @@ make demo
 приложение шлёт заголовок `ngrok-skip-browser-warning`, поэтому бесплатный ngrok отдаёт ответы API, а не
 страницу-предупреждение. Адрес туннеля указывается в «Демо-меню» приложения. На открытом адресе задайте
 `LLM_DAILY_LIMIT`, чтобы посторонние не исчерпали ключ LLM.
+
+**Публичный сервер с доменом и HTTPS:** `docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile ledger up -d --build`
+— Caddy отдаёт приложение, `/pitch/`, `/stage/`, API и WebSocket на одном домене (`SABYR_DOMAIN`), см. [docs/stage-demo.md](docs/stage-demo.md).
 
 Только backend и БД, без блокчейна: `docker compose up -d --build && make seed` (в ответах API будет
 `ledger.status = "unavailable"`, остальное работает).
@@ -199,6 +203,9 @@ cd mobile && npm install && npx tsc --noEmit && npx jest
 | `LEDGER_GATEWAY_URL`, `LEDGER_GATEWAY_TOKEN` | адрес шлюза реестра и общий секрет backend ↔ шлюз |
 | `API_PORT`, `DB_PORT`, `LEDGER_PORT` | порты стенда на хосте |
 | `SABYR_COOLDOWN_MINUTES` | длительность паузы (для показа можно уменьшить) |
+| `STAGE_KEY` | ключ ведущего для пульта и экрана живого демо; пусто — сцена выключена |
+| `REDIS_URL` | Redis для событий WebSocket между backend и процессом `ws` |
+| `SABYR_DOMAIN`, `HTTP_PORT`, `HTTPS_PORT` | домен и порты Caddy в `docker-compose.prod.yml` |
 | `SABYR_TRUSTED_WAIT_MINUTES` | сколько минут ждём ответа доверенного лица; без ответа перевод отменяется (по умолчанию 30) |
 
 ## Место на рынке
