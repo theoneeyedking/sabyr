@@ -111,3 +111,7 @@ export type AssistantResponse = {
   degraded: boolean;
   can_confirm: boolean;
 };
+
+/** Вход добровольца по QR: свежая демо-сессия. */
+export type DemoSessionInfo = { session_id: number; on_call: boolean; recipient: string; role?: 'client' | 'trusted' };
+export type DemoJoin = DemoSessionInfo & { token: string; client: Client };

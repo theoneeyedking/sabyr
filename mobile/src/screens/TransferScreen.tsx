@@ -13,8 +13,9 @@ import { colors, font, fonts, radius, shadow, space, noOutline } from '../theme'
 
 /** Перевод: счёт получателя и сумма. «Продолжить» отправляет перевод на проверку Sabyr. */
 export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
-  const { api, client, t, describeError, currentSignals, prefillAccount, setPrefillAccount, demo } = useApp();
-  const [account, setAccount] = useState('');
+  const { api, client, t, describeError, currentSignals, prefillAccount, setPrefillAccount, demo, stage } = useApp();
+  // В живом демо получатель уже заполнен — счёт «мошенника» этой сессии
+  const [account, setAccount] = useState(stage?.role === 'client' ? stage.recipient : '');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -1,5 +1,5 @@
 import { useIsFocused } from '@react-navigation/native';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { IncomingRequest } from '../api/types';
@@ -20,7 +20,7 @@ const RELATIONS = ['son', 'daughter', 'spouse', 'relative', 'friend'] as const;
 
 /** Доверенное лицо: входящие просьбы проверить перевод и сведения о моём доверенном лице. */
 export function TrustedScreen({ navigation }: ScreenProps<'Trusted'>) {
-  const { api, client, t, describeError, refreshMe } = useApp();
+  const { api, client, t, describeError, refreshMe, stageTick } = useApp();
   const focused = useIsFocused();
   const [items, setItems] = useState<IncomingRequest[] | null>(null);
   const [busy, setBusy] = useState<{ id: number; decision: 'approve' | 'decline' } | null>(null);
@@ -73,6 +73,10 @@ export function TrustedScreen({ navigation }: ScreenProps<'Trusted'>) {
   }, [api, describeError]);
 
   usePolling(load, 3000, focused);
+  useEffect(() => {
+    if (stageTick > 0 && focused) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageTick]);
 
   const respond = async (id: number, decision: 'approve' | 'decline') => {
     setBusy({ id, decision });

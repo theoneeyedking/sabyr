@@ -1,5 +1,5 @@
 import type {
-  AssistantResponse, Client, DemoUser, HistoryItem, IncomingRequest, Lang, TransferState,
+  AssistantResponse, Client, DemoJoin, DemoSessionInfo, DemoUser, HistoryItem, IncomingRequest, Lang, TransferState,
 } from './types';
 import type { TransferSignals } from '../lib/signals';
 
@@ -31,8 +31,10 @@ export function joinUrl(baseUrl: string, path: string): string {
 
 const TIMEOUT_MS = 20000;
 
-async function request<T>(cfg: ApiConfig, method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(cfg: ApiConfig, method: string, path: string, body?: unknown,
+  extraHeaders: Record<string, string> = {}): Promise<T> {
   const headers: Record<string, string> = {
+    ...extraHeaders,
     Accept: 'application/json',
     'Accept-Language': acceptLanguage(cfg.lang),
     // бесплатный туннель ngrok без этого заголовка отдаёт браузеру страницу-предупреждение вместо ответа API
@@ -101,6 +103,13 @@ export function createApi(cfg: ApiConfig) {
     removeContact: () => request<void>(cfg, 'DELETE', '/api/trusted/contact'),
     askTrusted: (transferId: string) =>
       request<IncomingRequest>(cfg, 'POST', '/api/trusted/request', { transfer_id: transferId }),
+    // живое демо на сцене
+    joinDemo: (code: string, deviceId: string) =>
+      request<DemoJoin>(cfg, 'POST', `/api/demo/${encodeURIComponent(code)}/join`, { device_id: deviceId }),
+    demoSession: () => request<DemoSessionInfo>(cfg, 'GET', '/api/demo/session'),
+    stageTrustedLogin: (code: string, key: string) =>
+      request<{ token: string; client: Client; session_id: number }>(
+        cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/trusted-login`, undefined, { 'X-Stage-Key': key }),
     assistant: (transferId: string, text?: string) =>
       request<AssistantResponse>(cfg, 'POST', '/api/assistant/message',
         text ? { transfer_id: transferId, text } : { transfer_id: transferId }),

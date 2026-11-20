@@ -6,7 +6,8 @@ import { LangSwitch } from '../components/LangSwitch';
 import { Logo } from '../components/Logo';
 import { Icon } from '../components/Icon';
 import { PressableScale, Reveal } from '../components/Motion';
-import { Body, Button, Caption, Divider, ErrorNote, Loading, Screen } from '../components/ui';
+import { Body, Button, Caption, Card, Divider, ErrorNote, Heading, Loading, Screen } from '../components/ui';
+import { errorText } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { useApp } from '../state/AppContext';
 import { colors, font, fonts, shadow, space } from '../theme';
@@ -21,7 +22,9 @@ const AVATARS = [
 
 /** Вход: список демо-пользователей, нажатие — вход без пароля (демо-упрощение). */
 export function LoginScreen({ navigation }: ScreenProps<'Login'>) {
-  const { api, login, t, describeError } = useApp();
+  const { api, login, t, lang, describeError, stage, stageEnded, stageError } = useApp();
+  // Телефон добровольца или ведущего в живом демо: список демо-пользователей не показываем
+  const stageMode = stageEnded || !!stageError || stage?.role === 'trusted';
   const [users, setUsers] = useState<DemoUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -37,8 +40,8 @@ export function LoginScreen({ navigation }: ScreenProps<'Login'>) {
   }, [api, describeError]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!stageMode) void load();
+  }, [load, stageMode]);
 
   const enter = async (id: number) => {
     setBusyId(id);
@@ -62,9 +65,20 @@ export function LoginScreen({ navigation }: ScreenProps<'Login'>) {
         <Text style={styles.hero}>{t('app.tagline')}</Text>
       </Reveal>
 
+      {stageMode ? (
+        <Reveal index={1}>
+          <Card style={styles.stageCard} testID="stage-message">
+            <Heading>{t(stageEnded ? 'stage.endedTitle' : stageError ? 'stage.errorTitle' : 'stage.waitingTitle')}</Heading>
+            <Body soft>
+              {stageEnded ? t('stage.endedBody') : stageError ? errorText(lang, stageError) : t('stage.waitingBody')}
+            </Body>
+          </Card>
+        </Reveal>
+      ) : null}
+
       <ErrorNote text={error} />
       {error ? <Button label={t('common.retry')} variant="secondary" onPress={() => void load()} /> : null}
-      {!users && !error ? <Loading label={t('common.loading')} /> : null}
+      {!users && !error && !stageMode ? <Loading label={t('common.loading')} /> : null}
       {users && users.length === 0 ? <Body soft>{t('login.empty')}</Body> : null}
 
       {users && users.length > 0 ? (
@@ -121,6 +135,7 @@ const FEATURES = [
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  stageCard: { gap: space.sm, marginTop: space.lg },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.md },
   hero: {
     fontFamily: fonts.extra, fontSize: 38, lineHeight: 43, letterSpacing: -1.5, color: colors.ink,

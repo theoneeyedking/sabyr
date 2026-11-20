@@ -9,10 +9,15 @@ import type { Client, Lang } from '../api/types';
 import { errorText, translate, type Translate } from '../i18n';
 import { defaultApiUrl } from '../lib/config';
 import { mergeSignals, sessionSeconds, type DemoToggles, type TransferSignals } from '../lib/signals';
+import {
+  newDeviceId, parseStageLink, reconnectDelay, resolveOrigin, wsUrl, type StageInfo, type StageLink,
+} from '../lib/stage';
 
-const KEYS = { apiUrl: 'sabyr.apiUrl', token: 'sabyr.token', lang: 'sabyr.lang' };
+const KEYS = { apiUrl: 'sabyr.apiUrl', token: 'sabyr.token', lang: 'sabyr.lang', stage: 'sabyr.stage', device: 'sabyr.device' };
 
-export const DEFAULT_API_URL = defaultApiUrl(Platform.OS, process.env.EXPO_PUBLIC_API_URL);
+const webOrigin = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : undefined;
+export const DEFAULT_API_URL = resolveOrigin(defaultApiUrl(Platform.OS, process.env.EXPO_PUBLIC_API_URL), webOrigin);
+const WS_OVERRIDE = process.env.EXPO_PUBLIC_WS_URL;
 
 type AppContextValue = {
   ready: boolean;
@@ -39,6 +44,14 @@ type AppContextValue = {
   /** Счёт, выбранный в демо-меню для подстановки в форму перевода. */
   prefillAccount: string | null;
   setPrefillAccount: (a: string | null) => void;
+  /** Живое демо: роль телефона в демо-сессии (null — обычный режим). */
+  stage: StageInfo | null;
+  /** Ведущий сбросил демо — показываем «отсканируйте QR ещё раз». */
+  stageEnded: boolean;
+  /** Код ошибки входа по ссылке демо (stage_not_found, stage_full, network…). */
+  stageError: string | null;
+  /** Растёт при событии «изменилось» с сервера — экраны могут обновиться сразу, не дожидаясь опроса. */
+  stageTick: number;
 };
 
 const Ctx = createContext<AppContextValue | null>(null);
@@ -58,9 +71,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [demo, setDemo] = useState<DemoToggles>({ onCall: false, screenShare: false });
   const [device, setDevice] = useState<DeviceSignals>(() => SabyrSignals.getSignals());
   const [prefillAccount, setPrefillAccount] = useState<string | null>(null);
+  const [stage, setStage] = useState<StageInfo | null>(null);
+  const [stageEnded, setStageEnded] = useState(false);
+  const [stageError, setStageError] = useState<string | null>(null);
+  const [stageTick, setStageTick] = useState(0);
   const sessionStart = useRef(Date.now());
 
   const api = useMemo(() => createApi({ baseUrl: apiUrl, token, lang }), [apiUrl, token, lang]);
+
+  const saveStage = (info: StageInfo | null) => {
+    setStage(info);
+    void (info ? AsyncStorage.setItem(KEYS.stage, JSON.stringify(info)) : AsyncStorage.removeItem(KEYS.stage))
+      .catch(() => {});
+  };
+
+  /** Вход по ссылке из QR: доброволец получает свежую демо-сессию, ведущий — доверенное лицо текущей сессии. */
+  async function enterStage(link: StageLink, base: string, uiLang: Lang): Promise<void> {
+    const anon = createApi({ baseUrl: base, token: null, lang: uiLang });
+    try {
+      if (link.kind === 'join') {
+        let device = await AsyncStorage.getItem(KEYS.device).catch(() => null);
+        if (!device) {
+          device = newDeviceId();
+          void AsyncStorage.setItem(KEYS.device, device).catch(() => {});
+        }
+        const res = await anon.joinDemo(link.code, device);
+        sessionStart.current = Date.now();
+        setToken(res.token);
+        setClient(res.client);
+        setLangState(res.client.lang);
+        setDemo({ onCall: res.on_call, screenShare: false });
+        saveStage({ role: 'client', code: link.code, sessionId: res.session_id, recipient: res.recipient });
+        void AsyncStorage.multiSet([[KEYS.token, res.token], [KEYS.lang, res.client.lang]]).catch(() => {});
+      } else {
+        saveStage({ role: 'trusted', code: link.code, key: link.key, sessionId: 0, recipient: '' });
+        await switchTrusted(link.code, link.key, base, uiLang);
+      }
+    } catch (e) {
+      setStageError(e instanceof ApiError ? e.code : 'unknown');
+    }
+  }
+
+  /** Телефон ведущего: войти доверенным лицом выбранной на пульте сессии (или ждать, если её нет). */
+  async function switchTrusted(code: string, key: string, base: string, uiLang: Lang): Promise<void> {
+    try {
+      const res = await createApi({ baseUrl: base, token: null, lang: uiLang }).stageTrustedLogin(code, key);
+      setToken(res.token);
+      setClient(res.client);
+      saveStage({ role: 'trusted', code, key, sessionId: res.session_id, recipient: '' });
+      void AsyncStorage.setItem(KEYS.token, res.token).catch(() => {});
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'no_session') {
+        setToken(null);
+        setClient(null);
+        saveStage({ role: 'trusted', code, key, sessionId: 0, recipient: '' });
+        return;
+      }
+      throw e;
+    }
+  }
 
   // Восстановление сохранённых настроек и сессии.
   useEffect(() => {
@@ -73,6 +142,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (url) setApiUrlState(url);
         const savedLang: Lang | null = lng === 'kz' || lng === 'ru' ? lng : null;
         if (savedLang) setLangState(savedLang);
+        // Ссылка из QR живого демо важнее сохранённой сессии
+        const link = Platform.OS === 'web' && typeof window !== 'undefined'
+          ? parseStageLink(window.location.pathname, window.location.hash) : null;
+        if (link) {
+          window.history.replaceState(null, '', '/');   // ключ ведущего не остаётся в адресной строке
+          await enterStage(link, base, savedLang ?? 'ru');
+          return;
+        }
+        const savedStage = await AsyncStorage.getItem(KEYS.stage);
         if (tok) {
           try {
             const me = await createApi({ baseUrl: base, token: tok, lang: savedLang ?? 'kz' }).me();
@@ -80,9 +158,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setToken(tok);
             setClient(me);
             if (!savedLang) setLangState(me.lang);
+            if (savedStage) setStage(JSON.parse(savedStage) as StageInfo);
           } catch {
             await AsyncStorage.removeItem(KEYS.token); // токен устарел или сервер другой
+            if (savedStage) {
+              // копии демо-сессии удалены сбросом, пока страница была закрыта
+              await AsyncStorage.removeItem(KEYS.stage);
+              setStageEnded(true);
+            }
           }
+        } else if (savedStage) {
+          const st = JSON.parse(savedStage) as StageInfo;
+          if (st.role === 'trusted') setStage(st);   // ведущий ждёт, пока доброволец войдёт по QR
         }
       } catch {
         // хранилище недоступно — работаем с настройками по умолчанию
@@ -121,10 +208,104 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setClient(null);
     setDemo({ onCall: false, screenShare: false });
     setPrefillAccount(null);
-    void AsyncStorage.removeItem(KEYS.token).catch(() => {});
+    setStage(null);
+    void AsyncStorage.multiRemove([KEYS.token, KEYS.stage]).catch(() => {});
   }, []);
 
+  /** Ведущий сбросил демо: сессия добровольца закончилась. */
+  const endStage = useCallback(() => {
+    logout();
+    setStageEnded(true);
+  }, [logout]);
+
+  // Живое демо: события с сервера по WebSocket, при обрыве — переподключение и опрос.
+  const stageRole = stage?.role;
+  const stageCode = stage?.code;
+  const stageKey = stage?.key;
+  const stageSessionId = stage?.sessionId ?? 0;
+  useEffect(() => {
+    if (!stageRole || !stageCode) return;
+    if (stageRole === 'client' && !token) return;
+    let alive = true;
+    let ws: WebSocket | null = null;
+    let open = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const path = stageRole === 'client'
+      ? `/ws/demo?token=${encodeURIComponent(token ?? '')}`
+      : `/ws/stage/${encodeURIComponent(stageCode)}?key=${encodeURIComponent(stageKey ?? '')}`;
+
+    const onTrustedState = (pinnedId: number | null) => {
+      if (pinnedId === null) {
+        if (stageSessionId !== 0) void switchTrusted(stageCode, stageKey ?? '', apiUrl, lang).catch(() => {});
+      } else if (pinnedId !== stageSessionId) {
+        void switchTrusted(stageCode, stageKey ?? '', apiUrl, lang).catch(() => {});
+      } else {
+        setStageTick((x) => x + 1);
+      }
+    };
+
+    const onMessage = (raw: string) => {
+      let m: { type?: string; on_call?: boolean; state?: { pinned?: { id: number } | null } };
+      try {
+        m = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (m.type === 'signals') setDemo((d) => ({ ...d, onCall: !!m.on_call }));
+      else if (m.type === 'changed') setStageTick((x) => x + 1);
+      else if (m.type === 'ended') endStage();
+      else if (m.type === 'state' && stageRole === 'trusted') onTrustedState(m.state?.pinned?.id ?? null);
+    };
+
+    const connect = () => {
+      if (!alive || typeof WebSocket === 'undefined') return;
+      try {
+        ws = new WebSocket(wsUrl(apiUrl, WS_OVERRIDE, path));
+      } catch {
+        timer = setTimeout(connect, reconnectDelay(attempt++));
+        return;
+      }
+      ws.onopen = () => { open = true; attempt = 0; };
+      ws.onmessage = (ev) => onMessage(String(ev.data));
+      ws.onclose = () => {
+        open = false;
+        if (alive) timer = setTimeout(connect, reconnectDelay(attempt++));
+      };
+      ws.onerror = () => ws?.close();
+    };
+    connect();
+
+    // Подстраховка на плохой связи: пока WebSocket не открыт, спрашиваем сервер раз в 3 с.
+    const poll = setInterval(async () => {
+      if (open || !alive) return;
+      try {
+        if (stageRole === 'client') {
+          const s = await createApi({ baseUrl: apiUrl, token, lang }).demoSession();
+          setDemo((d) => (d.onCall === s.on_call ? d : { ...d, onCall: s.on_call }));
+        } else {
+          await switchTrusted(stageCode, stageKey ?? '', apiUrl, lang);
+        }
+      } catch (e) {
+        if (stageRole === 'client' && e instanceof ApiError && (e.status === 404 || e.status === 401)) endStage();
+      }
+    }, 3000);
+
+    return () => {
+      alive = false;
+      clearInterval(poll);
+      if (timer) clearTimeout(timer);
+      if (ws) {
+        ws.onclose = null;
+        ws.close();
+      }
+    };
+    // switchTrusted — функция компонента без состояния, в зависимостях не нужна
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageRole, stageCode, stageKey, stageSessionId, token, apiUrl, lang, endStage]);
+
   const login = useCallback(async (clientId: number) => {
+    setStageEnded(false);
     const res = await createApi({ baseUrl: apiUrl, token: null, lang }).login(clientId);
     sessionStart.current = Date.now();
     setToken(res.token);
@@ -169,7 +350,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value: AppContextValue = {
     ready, api, apiUrl, setApiUrl, token, client, setClient, login, logout, refreshMe,
     lang, setLang, t, describeError, demo, setDemo, device, refreshDevice, currentSignals,
-    prefillAccount, setPrefillAccount,
+    prefillAccount, setPrefillAccount, stage, stageEnded, stageError, stageTick,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

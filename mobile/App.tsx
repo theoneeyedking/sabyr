@@ -29,7 +29,7 @@ const navTheme = {
 };
 
 function Root() {
-  const { ready, token, client } = useApp();
+  const { ready, token, client, stage } = useApp();
   // Если шрифт не загрузился (ошибка сети на web), приложение работает с системным шрифтом.
   const [fontsLoaded, fontsError] = useFonts({
     Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold,
@@ -44,7 +44,10 @@ function Root() {
   const signedIn = !!token && !!client;
   return (
     <NavigationContainer theme={navTheme}>
-      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+      <Stack.Navigator
+        initialRouteName={signedIn && stage?.role === 'trusted' ? 'Trusted' : undefined}
+        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
+      >
         {signedIn ? (
           <>
             <Stack.Screen name="Home" component={HomeScreen} />

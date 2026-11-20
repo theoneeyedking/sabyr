@@ -18,7 +18,7 @@ import { colors, font, fonts, shadow, space } from '../theme';
 
 /** Главная: приветствие, карта с балансом и переводом, история и доверенное лицо. */
 export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
-  const { api, client, refreshMe, logout, t, describeError } = useApp();
+  const { api, client, refreshMe, logout, t, describeError, stage } = useApp();
   const focused = useIsFocused();
   const [pending, setPending] = useState(0);
   const [stats, setStats] = useState<ProtectionStats | null>(null);
@@ -141,10 +141,12 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
         </View>
       </Reveal>
 
-      <PressableScale onPress={logout} testID="logout" accessibilityRole="button" style={styles.logout}>
-        <Icon name="logout" size={20} color={colors.inkSoft} />
-        <Text style={styles.logoutText}>{t('home.logout')}</Text>
-      </PressableScale>
+      {stage?.role === 'client' ? null : (
+        <PressableScale onPress={logout} testID="logout" accessibilityRole="button" style={styles.logout}>
+          <Icon name="logout" size={20} color={colors.inkSoft} />
+          <Text style={styles.logoutText}>{t('home.logout')}</Text>
+        </PressableScale>
+      )}
     </Screen>
   );
 }

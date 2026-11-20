@@ -27,7 +27,7 @@ const FINAL = ['confirmed', 'cancelled', 'declined'];
  * Показывает риск, причины, схему обмана, диалог с помощником, таймер паузы и статус доверенного лица.
  */
 export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
-  const { api, client, t, describeError } = useApp();
+  const { api, client, t, describeError, stageTick } = useApp();
   const [transfer, setTransfer] = useState<TransferState>(route.params.transfer);
   const [receivedAt, setReceivedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -53,6 +53,11 @@ export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
 
   // Опрос состояния раз в 3 секунды: так приходит решение доверенного лица.
   usePolling(refresh, 3000, !final, false);
+  // живое демо: сервер сообщил об изменении (например, ответ доверенного лица с пульта)
+  useEffect(() => {
+    if (stageTick > 0 && !final) void refresh().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stageTick]);
 
   // Таймер паузы тикает локально; когда доходит до нуля — сразу уточняем состояние у сервера.
   const deadline = cooldownDeadline(transfer.cooldown_seconds_left, transfer.cooldown_until, receivedAt);
