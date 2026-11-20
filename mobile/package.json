@@ -32,7 +32,7 @@
     "start": "expo start --dev-client",
     "android": "expo run:android",
     "web": "expo start --web",
-    "export:web": "expo export --platform web",
+    "export:web": "expo export --platform web && node scripts/postbuild-web.js dist",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "e2e": "node e2e/walkthrough.js"

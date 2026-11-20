@@ -1,6 +1,4 @@
-import {
-  Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold, useFonts,
-} from '@expo-google-fonts/onest';
+import { useFonts } from 'expo-font';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
@@ -23,6 +21,16 @@ import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+// Onest, урезанный до латиницы, кириллицы с казахскими буквами, знаков препинания и ₸ (assets/fonts/README.md):
+// вдвое легче полного шрифта — важно для первой загрузки на мобильном интернете.
+const FONTS = {
+  Onest_400Regular: require('./assets/fonts/Onest_400Regular.ttf'),
+  Onest_500Medium: require('./assets/fonts/Onest_500Medium.ttf'),
+  Onest_600SemiBold: require('./assets/fonts/Onest_600SemiBold.ttf'),
+  Onest_700Bold: require('./assets/fonts/Onest_700Bold.ttf'),
+  Onest_800ExtraBold: require('./assets/fonts/Onest_800ExtraBold.ttf'),
+};
+
 const navTheme = {
   ...DefaultTheme,
   colors: { ...DefaultTheme.colors, background: colors.bg, primary: colors.primary, text: colors.ink },
@@ -31,9 +39,7 @@ const navTheme = {
 function Root() {
   const { ready, token, client, stage } = useApp();
   // Если шрифт не загрузился (ошибка сети на web), приложение работает с системным шрифтом.
-  const [fontsLoaded, fontsError] = useFonts({
-    Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, Onest_800ExtraBold,
-  });
+  const [fontsLoaded, fontsError] = useFonts(FONTS);
   if (!ready || (!fontsLoaded && !fontsError)) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', backgroundColor: colors.bg }}>
