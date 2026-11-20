@@ -27,7 +27,7 @@
   </div>
 </section>
 
-<section class="live hidden" id="live-view">
+<section class="live-grid hidden" id="live-view">
   <div class="panel">
     <h2>Телефон Гульнары</h2>
     <span class="pill" id="call">Звонка нет</span>
@@ -76,7 +76,7 @@ if (!key) {
   $('liveText').textContent = 'нет ключа ведущего — откройте экран с пульта';
 } else {
   subscribe(key, (st) => { state = st; render(); }, (live) => {
-    $('live').classList.toggle('live', live);
+    $('live').classList.toggle('on', live);
     $('liveText').textContent = live ? 'в эфире' : 'переподключаемся…';
   }, (e) => { $('liveText').textContent = e.message; });
 }

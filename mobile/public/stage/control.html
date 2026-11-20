@@ -92,7 +92,7 @@ function start() {
   $('app').classList.remove('hidden');
   sub?.stop();
   sub = subscribe(key, (st) => { state = st; $('err').textContent = ''; render(); }, (live) => {
-    $('live').classList.toggle('live', live);
+    $('live').classList.toggle('on', live);
     $('liveText').textContent = live ? 'WebSocket подключён' : 'опрос, переподключаемся…';
   }, (e) => {
     if (e.code === 'stage_forbidden') { forgetKey(); sub?.stop(); showLogin('Неверный ключ'); return; }
@@ -165,7 +165,7 @@ function render() {
     ['Статус', t ? STATUS_LABEL[t.status] || t.status : '—'],
     ['Помощник', t ? `${(t.assistant_messages || []).length} реплик` : '—'],
     ['Данияр', t?.trusted_request ? TRUSTED_LABEL[t.trusted_request.status] : '—'],
-    ['Реестр', `${p.ledger.records.length} записей${p.ledger.flagged ? ', счёт помечен' : ''}`],
+    ['Реестр', `записей: ${p.ledger.records.length}${p.ledger.flagged ? ', счёт помечен' : ''}`],
   ];
   $('summary').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
 

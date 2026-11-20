@@ -15,7 +15,7 @@ body { font-family: Onest, system-ui, sans-serif; color: var(--ink); background:
 button { font: inherit; cursor: pointer; }
 .hidden { display: none !important; }
 .dot { width: .6em; height: .6em; border-radius: 50%; display: inline-block; background: var(--ink-faint); }
-.dot.live { background: var(--accent-glow); box-shadow: 0 0 0 .25em rgba(79,214,187,.25); }
+.dot.on { background: var(--accent-glow); box-shadow: 0 0 0 .25em rgba(79,214,187,.25); }
 
 /* ------------------------------------------------------------------ экран сцены */
 body.screen { background: var(--primary-deep); color: #fff; min-height: 100vh; overflow: hidden; }
@@ -33,7 +33,7 @@ body.screen { background: var(--primary-deep); color: #fff; min-height: 100vh; o
 .steps li { display: flex; gap: 1.2vw; align-items: baseline; }
 .steps b { color: var(--accent-glow); font-weight: 800; min-width: 1.4em; }
 
-.live { display: grid; grid-template-columns: 1.05fr 1.2fr 1fr; gap: 1.6vw; padding: 2.4vh 3vw 3vh; height: calc(100vh - 7vh); }
+.live-grid { display: grid; grid-template-columns: 1.05fr 1.2fr 1fr; gap: 1.6vw; padding: 2.4vh 3vw 3vh; height: calc(100vh - 7vh); }
 .panel { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); border-radius: 2.4vh; padding: 2.6vh 1.6vw; display: flex; flex-direction: column; gap: 1.6vh; min-height: 0; overflow: hidden; }
 .panel h2 { margin: 0; font-size: 2vh; text-transform: uppercase; letter-spacing: .12em; color: rgba(255,255,255,.55); font-weight: 600; }
 .pill { display: inline-flex; align-items: center; gap: .5em; padding: .45em .9em; border-radius: 999px; font-size: 2.2vh; font-weight: 600; background: rgba(255,255,255,.1); width: fit-content; }
@@ -76,6 +76,7 @@ body.control { padding: 20px 16px 48px; }
 .control .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .control label { font-size: 14px; color: var(--ink-soft); }
 .control input[type=password], .control input[type=text] { font: inherit; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); width: 100%; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .btn { border: 0; border-radius: 14px; padding: 14px 18px; font-weight: 600; font-size: 16px; background: var(--primary); color: #fff; min-height: 52px; }
 .btn.soft { background: #E7EDF4; color: var(--primary); }
 .btn.danger { background: var(--high-soft); color: #A4461C; }
