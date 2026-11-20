@@ -13,4 +13,6 @@ networkx>=3.3
 scipy>=1.13
 channels>=4.2,<5
 channels-redis>=4.2,<5
+# redis-py 8 обрывает долгое чтение channels-redis по таймауту — держим 5.x
+redis>=5.2,<6
 uvicorn[standard]>=0.30

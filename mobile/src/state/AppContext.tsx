@@ -231,9 +231,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let open = false;
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const path = stageRole === 'client'
-      ? `/ws/demo?token=${encodeURIComponent(token ?? '')}`
-      : `/ws/stage/${encodeURIComponent(stageCode)}?key=${encodeURIComponent(stageKey ?? '')}`;
+    const path = stageRole === 'client' ? '/ws/demo' : `/ws/stage/${encodeURIComponent(stageCode)}`;
+    // токен или ключ ведущего — первым сообщением, не в адресе (адрес попадает в журналы прокси и сервера)
+    const secret = stageRole === 'client' ? token ?? '' : stageKey ?? '';
 
     const onTrustedState = (pinnedId: number | null) => {
       if (pinnedId === null) {
@@ -266,7 +266,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         timer = setTimeout(connect, reconnectDelay(attempt++));
         return;
       }
-      ws.onopen = () => { open = true; attempt = 0; };
+      ws.onopen = () => {
+        ws?.send(JSON.stringify({ auth: secret }));
+        open = true;
+        attempt = 0;
+      };
       ws.onmessage = (ev) => onMessage(String(ev.data));
       ws.onclose = () => {
         open = false;

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — пульт ведущего</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="stage.css">
+<script src="lib/qrcode.js"></script>
+</head>
+<body class="control">
+<main>
+  <div class="row" style="justify-content:space-between">
+    <h1>Пульт живого демо</h1>
+    <span class="row note"><span class="dot" id="live"></span><span id="liveText">не подключено</span></span>
+  </div>
+
+  <section class="card hidden" id="login">
+    <label for="key">Ключ ведущего (STAGE_KEY из .env сервера)</label>
+    <input type="password" id="key" autocomplete="off">
+    <button class="btn" id="save-key">Войти</button>
+    <div class="err" id="login-err"></div>
+  </section>
+
+  <div id="app" class="hidden" style="display:grid;gap:16px">
+    <div class="err" id="err"></div>
+
+    <section class="card">
+      <button class="btn big toggle-call" id="call" disabled>📞 Включить «идёт звонок»</button>
+      <div class="row">
+        <button class="btn big danger" id="decline" disabled>Данияр: «Отклонить»</button>
+        <button class="btn big good" id="approve" disabled>Данияр: «Разрешить»</button>
+      </div>
+      <div class="note" id="hint">Ждём, пока доброволец войдёт по QR-коду с экрана сцены.</div>
+    </section>
+
+    <div class="grid2">
+      <section class="card">
+        <strong>Что у добровольца</strong>
+        <dl class="kv" id="summary"><dt>Сессия</dt><dd>—</dd></dl>
+      </section>
+      <section class="card">
+        <strong>Экран сцены и ссылки</strong>
+        <div class="row">
+          <a class="btn soft" id="open-screen" target="_blank" rel="noopener">Открыть экран сцены</a>
+          <button class="btn soft" id="copy-join">Скопировать ссылку добровольца</button>
+        </div>
+        <code id="join-url"></code>
+        <div class="row">
+          <label for="lang">Язык новых сессий</label>
+          <select id="lang"><option value="ru">Русский</option><option value="kz">Қазақша</option></select>
+        </div>
+      </section>
+    </div>
+
+    <div class="grid2">
+      <section class="card">
+        <strong>Телефон ведущего — доверенное лицо</strong>
+        <div class="note">Отсканируйте один раз: телефон сам переключается на Данияра каждой новой сессии.
+          В QR зашит ключ ведущего — не показывайте его залу.</div>
+        <button class="btn soft" id="show-trusted-qr">Показать QR</button>
+        <div class="qr-small hidden" id="trusted-qr"></div>
+      </section>
+      <section class="card">
+        <strong>Сессии</strong>
+        <ul class="sessions" id="sessions"><li class="note">Пока никого</li></ul>
+        <button class="btn danger" id="reset">Сбросить демо</button>
+        <div class="note">Удаляет все сессии и копии. QR на экране сцены остаётся тем же.</div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import {
+  LEVEL_LABEL, STATUS_LABEL, TRUSTED_LABEL, api, esc, forgetKey, joinUrl, money, qrSvg, rememberKey, stageKey, subscribe,
+} from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+let key = stageKey();
+let state = null;
+let sub = null;
+
+function showLogin(msg = '') {
+  $('login').classList.remove('hidden');
+  $('app').classList.add('hidden');
+  $('login-err').textContent = msg;
+}
+
+function start() {
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  sub?.stop();
+  sub = subscribe(key, (st) => { state = st; $('err').textContent = ''; render(); }, (live) => {
+    $('live').classList.toggle('live', live);
+    $('liveText').textContent = live ? 'WebSocket подключён' : 'опрос, переподключаемся…';
+  }, (e) => {
+    if (e.code === 'stage_forbidden') { forgetKey(); sub?.stop(); showLogin('Неверный ключ'); return; }
+    $('err').textContent = e.message;
+  });
+}
+
+$('save-key').onclick = () => { key = $('key').value.trim(); rememberKey(key); start(); };
+key ? start() : showLogin();
+
+async function act(method, path, body, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    state = await api(key, method, `/api/stage/${state.code}${path}`, body);
+    $('err').textContent = '';
+    render();
+  } catch (e) {
+    $('err').textContent = e.message;
+    if (btn) btn.disabled = false;
+  }
+}
+
+$('call').onclick = () => act('POST', '/call', { on_call: !state.pinned.on_call }, $('call'));
+$('decline').onclick = () => act('POST', '/trusted', { decision: 'decline' }, $('decline'));
+$('approve').onclick = () => act('POST', '/trusted', { decision: 'approve' }, $('approve'));
+$('reset').onclick = () => { if (confirm('Сбросить демо? Все текущие сессии закончатся.')) act('POST', '/reset', undefined, $('reset')); };
+$('lang').onchange = (e) => act('POST', '/settings', { lang: e.target.value });
+$('copy-join').onclick = async () => {
+  try { await navigator.clipboard.writeText(joinUrl(state)); $('copy-join').textContent = 'Скопировано'; } catch { /* нет доступа */ }
+  setTimeout(() => { $('copy-join').textContent = 'Скопировать ссылку добровольца'; }, 1500);
+};
+$('show-trusted-qr').onclick = () => {
+  const box = $('trusted-qr');
+  const url = `${location.origin}/demo/${state.code}/trusted#key=${encodeURIComponent(key)}`;
+  box.innerHTML = qrSvg(url);
+  box.classList.toggle('hidden');
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pin]');
+  if (b) act('POST', '/pin', { session_id: Number(b.dataset.pin) }, b);
+});
+
+function render() {
+  if (!state) return;
+  const p = state.pinned;
+  const t = p?.transfer;
+  $('join-url').textContent = joinUrl(state);
+  $('open-screen').href = `index.html${location.search}`;
+  $('lang').value = state.lang;
+
+  $('call').disabled = !p;
+  $('call').classList.toggle('on', !!p?.on_call);
+  $('call').textContent = p?.on_call ? '📞 Идёт звонок — выключить' : '📞 Включить «идёт звонок»';
+  const pending = t?.trusted_request?.status === 'pending';
+  $('decline').disabled = !pending;
+  $('approve').disabled = !pending;
+  $('reset').disabled = state.sessions.length === 0;
+  $('hint').textContent = !p ? 'Ждём, пока доброволец войдёт по QR-коду с экрана сцены.'
+    : !p.on_call ? 'Включите «идёт звонок» до того, как доброволец нажмёт «Продолжить».'
+      : !t ? 'Доброволец заполняет перевод.'
+        : pending ? 'Запрос доверенному лицу ждёт ответа — отклоните здесь или с телефона ведущего.'
+          : STATUS_LABEL[t.status] || t.status;
+
+  const rows = !p ? [['Сессия', '—']] : [
+    ['Сессия', `№ ${p.id}`],
+    ['Баланс', money(p.client.balance)],
+    ['Звонок', p.on_call ? 'идёт' : 'нет'],
+    ['Перевод', t ? `${money(t.amount)} → ${t.recipient.name}` : 'ещё не начат'],
+    ['Риск', t ? `${t.risk.score} · ${LEVEL_LABEL[t.risk.level]}` : '—'],
+    ['Статус', t ? STATUS_LABEL[t.status] || t.status : '—'],
+    ['Помощник', t ? `${(t.assistant_messages || []).length} реплик` : '—'],
+    ['Данияр', t?.trusted_request ? TRUSTED_LABEL[t.trusted_request.status] : '—'],
+    ['Реестр', `${p.ledger.records.length} записей${p.ledger.flagged ? ', счёт помечен' : ''}`],
+  ];
+  $('summary').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+
+  $('sessions').innerHTML = state.sessions.length ? state.sessions.map((s) => `<li><span>№ ${s.id} · ${new Date(s.created_at).toLocaleTimeString('ru-RU')}${s.on_call ? ' · звонок' : ''}</span>`
+    + (s.pinned ? '<strong>на экране</strong>' : `<button class="btn soft" data-pin="${s.id}">Показать</button>`) + '</li>').join('')
+    : '<li class="note">Пока никого</li>';
+}
+</script>
+</body>
+</html>

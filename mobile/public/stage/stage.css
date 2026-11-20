@@ -1,0 +1,96 @@
+/* Экран сцены (проектор) и пульт ведущего. Цвета — из темы приложения (src/theme.ts). */
+@font-face { font-family: Onest; src: url(../pitch/fonts/Onest_400Regular.ttf) format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: Onest; src: url(../pitch/fonts/Onest_600SemiBold.ttf) format("truetype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: Onest; src: url(../pitch/fonts/Onest_800ExtraBold.ttf) format("truetype"); font-weight: 800; font-display: swap; }
+
+:root {
+  --bg: #F3F1EC; --surface: #FFFFFF; --ink: #0F1B2A; --ink-soft: #56616F; --ink-faint: #8C95A1;
+  --line: rgba(15,27,42,.10); --primary: #0F2742; --primary-deep: #091A2E; --accent: #0C7A68; --accent-glow: #4FD6BB;
+  --low: #1FA88F; --medium: #E2A52B; --high: #DD6B38; --low-soft: #DDF1EB; --medium-soft: #FBF0D6; --high-soft: #FBE9DE;
+  --radius: 18px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: Onest, system-ui, sans-serif; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+button { font: inherit; cursor: pointer; }
+.hidden { display: none !important; }
+.dot { width: .6em; height: .6em; border-radius: 50%; display: inline-block; background: var(--ink-faint); }
+.dot.live { background: var(--accent-glow); box-shadow: 0 0 0 .25em rgba(79,214,187,.25); }
+
+/* ------------------------------------------------------------------ экран сцены */
+body.screen { background: var(--primary-deep); color: #fff; min-height: 100vh; overflow: hidden; }
+.screen header { display: flex; align-items: center; justify-content: space-between; padding: 2.2vh 3vw 0; }
+.brand { font-weight: 800; font-size: 3.4vh; letter-spacing: -.02em; display: flex; align-items: center; gap: .6em; }
+.brand small { font-weight: 400; font-size: 2.2vh; color: rgba(255,255,255,.6); letter-spacing: 0; }
+.live-label { font-size: 2vh; color: rgba(255,255,255,.7); display: flex; align-items: center; gap: .6em; }
+
+.idle { display: grid; grid-template-columns: auto 1fr; gap: 6vw; align-items: center; height: calc(100vh - 9vh); padding: 0 7vw; }
+.qr-card { background: #fff; border-radius: 3vh; padding: 2.4vh; width: 62vh; height: 62vh; }
+.qr-card svg { width: 100%; height: 100%; display: block; }
+.idle h1 { font-size: 7.4vh; line-height: 1.05; margin: 0 0 3vh; font-weight: 800; letter-spacing: -.03em; }
+.idle .url { font-size: 3vh; color: var(--accent-glow); word-break: break-all; margin-bottom: 4vh; }
+.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 2vh; font-size: 3vh; color: rgba(255,255,255,.85); }
+.steps li { display: flex; gap: 1.2vw; align-items: baseline; }
+.steps b { color: var(--accent-glow); font-weight: 800; min-width: 1.4em; }
+
+.live { display: grid; grid-template-columns: 1.05fr 1.2fr 1fr; gap: 1.6vw; padding: 2.4vh 3vw 3vh; height: calc(100vh - 7vh); }
+.panel { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); border-radius: 2.4vh; padding: 2.6vh 1.6vw; display: flex; flex-direction: column; gap: 1.6vh; min-height: 0; overflow: hidden; }
+.panel h2 { margin: 0; font-size: 2vh; text-transform: uppercase; letter-spacing: .12em; color: rgba(255,255,255,.55); font-weight: 600; }
+.pill { display: inline-flex; align-items: center; gap: .5em; padding: .45em .9em; border-radius: 999px; font-size: 2.2vh; font-weight: 600; background: rgba(255,255,255,.1); width: fit-content; }
+.pill.call { background: rgba(221,107,56,.22); color: #FFB48F; }
+.amount { font-size: 6vh; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.to { font-size: 2.4vh; color: rgba(255,255,255,.75); }
+.status { font-size: 2.6vh; font-weight: 600; }
+.gauge { display: flex; align-items: flex-end; gap: 1.2vw; margin-top: 1vh; }
+.gauge .score { font-size: 13vh; font-weight: 800; line-height: .85; letter-spacing: -.04em; }
+.gauge .lvl { font-size: 2.8vh; font-weight: 600; padding-bottom: 1vh; }
+.bar { height: 1.4vh; border-radius: 1vh; background: rgba(255,255,255,.1); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 1vh; transition: width .8s cubic-bezier(.2,.8,.2,1), background .4s; }
+.scheme { font-size: 2.4vh; color: rgba(255,255,255,.85); }
+.reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.2vh; }
+.reasons li { font-size: 2.35vh; line-height: 1.3; padding-left: 1.2em; position: relative; }
+.reasons li::before { content: ""; position: absolute; left: 0; top: .5em; width: .5em; height: .5em; border-radius: 50%; background: var(--high); }
+.src { font-size: 1.5vh; margin-left: .5em; padding: .1em .5em; border-radius: .6em; background: rgba(79,214,187,.18); color: var(--accent-glow); vertical-align: middle; }
+.chat { display: flex; flex-direction: column; gap: 1vh; overflow: hidden; justify-content: flex-end; flex: 1; min-height: 0; }
+.bubble { max-width: 92%; padding: 1.1vh 1vw; border-radius: 1.6vh; font-size: 2.2vh; line-height: 1.3; animation: pop .35s ease-out; }
+.bubble.assistant { background: rgba(255,255,255,.1); border-bottom-left-radius: .4vh; }
+.bubble.user { background: var(--accent); align-self: flex-end; border-bottom-right-radius: .4vh; }
+.big-state { font-size: 3.6vh; font-weight: 800; letter-spacing: -.02em; }
+.timer { font-size: 5vh; font-weight: 800; font-variant-numeric: tabular-nums; }
+.muted { color: rgba(255,255,255,.55); font-size: 2vh; }
+.records { list-style: none; margin: 0; padding: 0; display: grid; gap: 1vh; }
+.records li { font-size: 2.1vh; display: grid; grid-template-columns: 1fr auto; gap: .2vh 1vw; padding: 1vh 0; border-top: 1px solid rgba(255,255,255,.08); animation: pop .35s ease-out; }
+.records code { grid-column: 1 / -1; font-size: 1.6vh; color: rgba(255,255,255,.5); font-family: ui-monospace, monospace; }
+.flag { background: rgba(221,107,56,.18); border-radius: 1.6vh; padding: 1.4vh 1vw; font-size: 2.3vh; font-weight: 600; color: #FFC9AE; animation: pop .4s ease-out; }
+.corner-qr { position: fixed; right: 1.6vw; bottom: 2vh; width: 12vh; height: 12vh; background: #fff; border-radius: 1.2vh; padding: .6vh; opacity: .9; }
+.corner-qr svg { width: 100%; height: 100%; display: block; }
+@keyframes pop { from { opacity: 0; transform: translateY(.8vh); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ------------------------------------------------------------------ пульт */
+body.control { padding: 20px 16px 48px; }
+.control main { max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
+.control h1 { font-size: 26px; margin: 0; font-weight: 800; letter-spacing: -.02em; }
+.control .card { background: var(--surface); border-radius: var(--radius); padding: 18px; box-shadow: 0 1px 2px rgba(15,27,42,.06); display: grid; gap: 12px; }
+.control .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.control .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.control label { font-size: 14px; color: var(--ink-soft); }
+.control input[type=password], .control input[type=text] { font: inherit; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); width: 100%; }
+.btn { border: 0; border-radius: 14px; padding: 14px 18px; font-weight: 600; font-size: 16px; background: var(--primary); color: #fff; min-height: 52px; }
+.btn.soft { background: #E7EDF4; color: var(--primary); }
+.btn.danger { background: var(--high-soft); color: #A4461C; }
+.btn.good { background: var(--low-soft); color: #0C7A68; }
+.btn.big { font-size: 20px; padding: 18px 22px; min-height: 64px; flex: 1; }
+.btn[disabled] { opacity: .45; cursor: default; }
+.btn.on { background: #DD6B38; color: #fff; }
+.toggle-call { width: 100%; }
+.control .qr-small { width: 180px; height: 180px; }
+.control .qr-small svg { width: 100%; height: 100%; }
+.control .sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.control .sessions li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.control .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15px; }
+.control .kv dt { color: var(--ink-soft); }
+.control .kv dd { margin: 0; font-weight: 600; }
+.control .note { font-size: 14px; color: var(--ink-soft); }
+.control .err { color: #A4461C; font-weight: 600; }
+.control code { font-size: 13px; word-break: break-all; }

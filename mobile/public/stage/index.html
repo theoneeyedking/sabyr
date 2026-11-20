@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — экран сцены</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="stage.css">
+<script src="lib/qrcode.js"></script>
+</head>
+<body class="screen">
+<header>
+  <div class="brand">Sabyr <small>живое демо</small></div>
+  <div class="live-label"><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
+</header>
+
+<section class="idle" id="idle">
+  <div class="qr-card" id="qr"></div>
+  <div>
+    <h1>Наведите камеру телефона на&nbsp;QR-код</h1>
+    <div class="url" id="url"></div>
+    <ol class="steps">
+      <li><b>1</b>Откроется банк — вы Гульнара, 62 года</li>
+      <li><b>2</b>Вам звонит «служба безопасности банка»</li>
+      <li><b>3</b>Попробуйте перевести деньги на «безопасный счёт»</li>
+    </ol>
+  </div>
+</section>
+
+<section class="live hidden" id="live-view">
+  <div class="panel">
+    <h2>Телефон Гульнары</h2>
+    <span class="pill" id="call">Звонка нет</span>
+    <div id="transfer-empty" class="muted">Ждём, пока она начнёт перевод…</div>
+    <div id="transfer" class="hidden">
+      <div class="amount" id="amount"></div>
+      <div class="to" id="to"></div>
+      <div class="status" id="status" style="margin-top:1.6vh"></div>
+      <div class="gauge"><span class="score" id="score"></span><span class="lvl" id="level"></span></div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="scheme" id="scheme"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Почему Sabyr насторожился</h2>
+    <ul class="reasons" id="reasons"><li class="muted" style="padding:0">—</li></ul>
+    <h2 style="margin-top:1.4vh">ИИ-помощник</h2>
+    <div class="chat" id="chat"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Доверенное лицо — <span id="trusted-name">Данияр</span></h2>
+    <div class="big-state" id="trusted">—</div>
+    <div class="muted" id="trusted-hint"></div>
+    <h2 style="margin-top:1.2vh">Пауза перед переводом</h2>
+    <div class="timer" id="cooldown">—</div>
+    <h2 style="margin-top:1.2vh">Межбанковский реестр</h2>
+    <div class="flag hidden" id="flag"></div>
+    <ul class="records" id="records"></ul>
+  </div>
+</section>
+<div class="corner-qr hidden" id="corner-qr"></div>
+
+<script type="module">
+import {
+  LEDGER_LABEL, LEVEL_LABEL, STATUS_LABEL, TRUSTED_LABEL, esc, joinUrl, money, qrSvg, stageKey, subscribe,
+} from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+const key = stageKey();
+let state = null;
+let qrFor = '';
+
+if (!key) {
+  $('liveText').textContent = 'нет ключа ведущего — откройте экран с пульта';
+} else {
+  subscribe(key, (st) => { state = st; render(); }, (live) => {
+    $('live').classList.toggle('live', live);
+    $('liveText').textContent = live ? 'в эфире' : 'переподключаемся…';
+  }, (e) => { $('liveText').textContent = e.message; });
+}
+
+const LEVEL_COLOR = { low: 'var(--low)', medium: 'var(--medium)', high: 'var(--high)' };
+
+function left(iso) {
+  if (!iso) return null;
+  const s = Math.max(0, Math.round((new Date(iso) - Date.now()) / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function render() {
+  if (!state) return;
+  const url = joinUrl(state);
+  if (qrFor !== url) {
+    qrFor = url;
+    $('qr').innerHTML = qrSvg(url);
+    $('corner-qr').innerHTML = qrSvg(url);
+    $('url').textContent = url.replace(/^https?:\/\//, '');
+  }
+  const p = state.pinned;
+  $('idle').classList.toggle('hidden', !!p);
+  $('live-view').classList.toggle('hidden', !p);
+  $('corner-qr').classList.toggle('hidden', !p);
+  if (!p) return;
+
+  $('call').textContent = p.on_call ? '📞 Идёт звонок' : 'Звонка нет';
+  $('call').classList.toggle('call', p.on_call);
+  $('trusted-name').textContent = p.trusted.name.split(' ')[0];
+
+  const t = p.transfer;
+  $('transfer').classList.toggle('hidden', !t);
+  $('transfer-empty').classList.toggle('hidden', !!t);
+  if (t) {
+    $('amount').textContent = money(t.amount);
+    $('to').textContent = `→ ${t.recipient.name}, ${t.recipient.bank}`;
+    $('status').textContent = STATUS_LABEL[t.status] || t.status;
+    $('score').textContent = t.risk.score ?? '—';
+    $('score').style.color = LEVEL_COLOR[t.risk.level] || '#fff';
+    $('level').textContent = `риск: ${LEVEL_LABEL[t.risk.level] || ''}`;
+    $('bar').style.width = `${t.risk.score || 0}%`;
+    $('bar').style.background = LEVEL_COLOR[t.risk.level] || '#fff';
+    $('scheme').textContent = t.risk.scheme ? `Похоже на схему: ${t.risk.scheme.title}` : '';
+    $('reasons').innerHTML = t.risk.reasons.length
+      ? t.risk.reasons.map((r) => `<li>${esc(r.ru)}${r.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')
+      : '<li class="muted" style="padding:0">Риск низкий — перевод проходит</li>';
+    const msgs = (t.assistant_messages || []).slice(-6);
+    $('chat').innerHTML = msgs.map((m) => `<div class="bubble ${m.role === 'user' ? 'user' : 'assistant'}">${esc(m.text)}</div>`).join('')
+      || '<div class="muted">Помощник подключится на экране паузы</div>';
+    const tr = t.trusted_request;
+    $('trusted').textContent = tr ? TRUSTED_LABEL[tr.status] || tr.status : '—';
+    $('trusted').style.color = tr?.status === 'declined' ? 'var(--high)' : tr?.status === 'approved' ? 'var(--low)' : '#fff';
+    $('trusted-hint').textContent = tr?.status === 'pending' ? 'Ему пришла просьба проверить перевод' : '';
+  } else {
+    $('reasons').innerHTML = '<li class="muted" style="padding:0">—</li>';
+    $('chat').innerHTML = '';
+    $('trusted').textContent = '—';
+    $('trusted-hint').textContent = '';
+  }
+
+  const led = p.ledger;
+  $('records').innerHTML = led.records.map((r) => `<li><span>${esc(LEDGER_LABEL[r.response] || r.response)}</span>`
+    + `<span class="muted">${r.status === 'done' ? 'записано' : r.status === 'failed' ? 'ошибка' : 'пишем…'}</span>`
+    + `<code>${r.tx_id ? `tx ${esc(r.tx_id.slice(0, 16))}…` : `перевод ${esc(r.transfer_hash.slice(0, 16))}…`}</code></li>`).join('')
+    || '<li class="muted">Записей пока нет</li>';
+  $('flag').classList.toggle('hidden', !led.flagged);
+  $('flag').textContent = `Счёт мошенника помечен — его видят все банки консорциума (хэш ${led.account_hash.slice(0, 12)}…)`;
+  tick();
+}
+
+function tick() {
+  const t = state?.pinned?.transfer;
+  const final = t && ['confirmed', 'cancelled', 'declined'].includes(t.status);
+  $('cooldown').textContent = !t || !t.cooldown_until ? '—' : final ? 'остановлено' : left(t.cooldown_until);
+  const tr = t?.trusted_request;
+  if (tr?.status === 'pending' && tr.expires_at) $('trusted-hint').textContent = `Ему пришла просьба проверить перевод · на ответ ${left(tr.expires_at)}`;
+}
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

@@ -1,6 +1,9 @@
-"""WebSocket: пульт и экран сцены (ws/stage/<код>?key=…) и телефон демо-сессии (ws/demo?token=…)."""
+"""WebSocket: пульт и экран сцены (ws/stage/<код>) и телефон демо-сессии (ws/demo).
+
+Ключ ведущего и токен клиента приходят первым сообщением {"auth": "…"}, а не в адресе:
+адрес подключения попадает в журналы прокси и сервера, секреты там оказаться не должны.
+"""
 import secrets
-from urllib.parse import parse_qs
 
 from asgiref.sync import async_to_sync
 from channels.generic.websocket import JsonWebsocketConsumer
@@ -12,50 +15,54 @@ from . import services
 from .models import Stage
 
 
-def _query(scope) -> dict:
-    return {k: v[0] for k, v in parse_qs(scope.get("query_string", b"").decode()).items()}
-
-
-class StageConsumer(JsonWebsocketConsumer):
-    """Пульт и экран сцены получают полное состояние сцены при каждом изменении."""
+class _AuthFirst(JsonWebsocketConsumer):
+    group = None
 
     def connect(self):
-        key = _query(self.scope).get("key", "")
-        stage = Stage.objects.filter(code=self.scope["url_route"]["kwargs"]["code"]).first()
-        if not settings.STAGE_KEY or not secrets.compare_digest(key.encode(), settings.STAGE_KEY.encode()) or not stage:
-            self.close(code=4403)
-            return
-        self.group = services.stage_group(stage.id)
-        async_to_sync(self.channel_layer.group_add)(self.group, self.channel_name)
         self.accept()
-        self.send_json({"type": "state", "state": services.stage_state(stage)})
+
+    def receive_json(self, content, **kwargs):
+        if self.group is None:
+            secret = content.get("auth") if isinstance(content, dict) else None
+            if not isinstance(secret, str) or not self.authenticate(secret):
+                self.close(code=4403)
+            return
+        # после входа от клиента ничего не ждём
+
+    def join(self, group: str):
+        self.group = group
+        async_to_sync(self.channel_layer.group_add)(group, self.channel_name)
 
     def disconnect(self, code):
-        if getattr(self, "group", None):
+        if self.group:
             async_to_sync(self.channel_layer.group_discard)(self.group, self.channel_name)
 
     def push(self, event):
         self.send_json(event["payload"])
 
 
-class SessionConsumer(JsonWebsocketConsumer):
-    """Телефон добровольца (или ведущего в роли доверенного лица): сигнал «звонок», «изменилось», «сессия завершена»."""
+class StageConsumer(_AuthFirst):
+    """Пульт и экран сцены получают полное состояние сцены при каждом изменении."""
 
-    def connect(self):
-        token = _query(self.scope).get("token", "")
+    def authenticate(self, key: str) -> bool:
+        if not settings.STAGE_KEY or not secrets.compare_digest(key.encode(), settings.STAGE_KEY.encode()):
+            return False
+        stage = Stage.objects.filter(code=self.scope["url_route"]["kwargs"]["code"]).first()
+        if stage is None:
+            return False
+        self.join(services.stage_group(stage.id))
+        self.send_json({"type": "state", "state": services.stage_state(stage)})
+        return True
+
+
+class SessionConsumer(_AuthFirst):
+    """Телефон добровольца (или ведущего в роли доверенного лица): «звонок», «изменилось», «сессия завершена»."""
+
+    def authenticate(self, token: str) -> bool:
         client = Client.objects.filter(api_token=token).first() if token else None
         session = services.session_for_client(client) if client else None
         if session is None:
-            self.close(code=4404)
-            return
-        self.group = services.session_group(session.id)
-        async_to_sync(self.channel_layer.group_add)(self.group, self.channel_name)
-        self.accept()
+            return False
+        self.join(services.session_group(session.id))
         self.send_json({"type": "signals", "on_call": session.on_call})
-
-    def disconnect(self, code):
-        if getattr(self, "group", None):
-            async_to_sync(self.channel_layer.group_discard)(self.group, self.channel_name)
-
-    def push(self, event):
-        self.send_json(event["payload"])
+        return True
