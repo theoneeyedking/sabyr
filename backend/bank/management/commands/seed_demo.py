@@ -23,11 +23,8 @@ from risk.models import RecipientPassport
 from sabyr_ml import datagen
 from trusted.models import TrustedContact, TrustedRequest
 
-DROP_ACCOUNT = "KZ11SBA0000000007777"
-FRIEND_ACCOUNT = "KZ22SBA0000000001111"
-GULNARA_ACCOUNT = "KZ33SBA0000000000062"
-DANIYAR_ACCOUNT = "KZ44SBA0000000000035"
-AIDOS_ACCOUNT = "KZ55SBB0000000000034"
+from bank.demo import (AIDOS_ACCOUNT, DANIYAR_ACCOUNT, DROP_ACCOUNT, DROP_AGE_DAYS,  # noqa: F401 — тесты импортируют отсюда
+                       FRIEND_ACCOUNT, GULNARA_ACCOUNT)
 
 
 def _dt(ts: float) -> datetime:
@@ -106,7 +103,7 @@ class Command(BaseCommand):
                                         opened_at=now - timedelta(days=1800), balance=Decimal(310_000))
         drop_owner = Client.objects.create(bank=bank_a, full_name="Ерлан Абенов", age=23, phone="+77000000023", lang="ru")
         drop = Account.objects.create(number=DROP_ACCOUNT, bank=bank_a, owner=drop_owner, display_name="Ерлан Абенов",
-                                      opened_at=now - timedelta(days=4), balance=Decimal(18_000))
+                                      opened_at=now - timedelta(days=DROP_AGE_DAYS), balance=Decimal(18_000))
 
         history = []
 

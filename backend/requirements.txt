@@ -11,3 +11,6 @@ pandas>=2.2
 lightgbm>=4.5
 networkx>=3.3
 scipy>=1.13
+channels>=4.2,<5
+channels-redis>=4.2,<5
+uvicorn[standard]>=0.30

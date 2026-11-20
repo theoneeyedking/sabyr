@@ -1,0 +1,316 @@
+"""Демо-сессии для сцены: копии героев сценария, снимок состояния для пульта, рассылка событий по WebSocket."""
+from __future__ import annotations
+
+import logging
+import secrets
+from datetime import timedelta
+
+from asgiref.sync import async_to_sync
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from bank.demo import DANIYAR_ACCOUNT, DROP_ACCOUNT, DROP_AGE_DAYS, GULNARA_ACCOUNT
+from bank.models import Account, Client, Loan, Transfer
+from intervention.services import InterventionError, present_transfer, trusted_respond
+from ledgerclient import hashing
+from ledgerclient.models import KnownFlag, LedgerOutbox, WarningEvidence
+from risk.models import RecipientPassport
+from sabyr_ml import features as F
+from trusted.models import TrustedContact, TrustedRequest
+
+from .models import DemoSession, Stage
+
+log = logging.getLogger(__name__)
+
+MAX_SESSIONS_PER_STAGE = 30
+
+
+# --------------------------------------------------------------------------- копии героев
+def _template() -> tuple[Account, Account, Account]:
+    accounts = {a.number: a for a in Account.objects.select_related("owner").filter(
+        number__in=[GULNARA_ACCOUNT, DANIYAR_ACCOUNT, DROP_ACCOUNT])}
+    if len(accounts) != 3:
+        raise InterventionError("demo_not_seeded", "Демо-данные не загружены (manage.py seed_demo)", status=503)
+    return accounts[GULNARA_ACCOUNT], accounts[DANIYAR_ACCOUNT], accounts[DROP_ACCOUNT]
+
+
+def _unique(make, exists) -> str:
+    for _ in range(20):
+        value = make()
+        if not exists(value):
+            return value
+    raise RuntimeError("не удалось подобрать уникальное значение")
+
+
+def _new_phone() -> str:
+    # +7 799 … — синтетический диапазон, в демо-данных seed_demo не встречается
+    return _unique(lambda: "+7799" + "".join(secrets.choice("0123456789") for _ in range(7)),
+                   lambda v: Client.objects.filter(phone=v).exists())
+
+
+def _new_number() -> str:
+    return _unique(lambda: "KZ00SBA9" + "".join(secrets.choice("0123456789") for _ in range(12)),
+                   lambda v: Account.objects.filter(number=v).exists())
+
+
+def _copy_person(account: Account, lang: str | None = None) -> tuple[Client, Account]:
+    o = account.owner
+    client = Client.objects.create(bank_id=o.bank_id, full_name=o.full_name, age=o.age, phone=_new_phone(),
+                                   lang=lang or o.lang, is_demo=False)
+    copy = Account.objects.create(number=_new_number(), bank_id=account.bank_id, owner=client,
+                                  display_name=account.display_name, opened_at=account.opened_at,
+                                  balance=account.balance)
+    return client, copy
+
+
+def _seeded_at(drop: Account):
+    """Когда заливались демо-данные: счёт мошенника открыт ровно за DROP_AGE_DAYS дней до заливки."""
+    return drop.opened_at + timedelta(days=DROP_AGE_DAYS)
+
+
+@transaction.atomic
+def create_session(stage: Stage, device_id: str = "") -> DemoSession:
+    """Свежая изолированная копия сценария. История сдвигается во времени так, будто данные залиты только что:
+    иначе через сутки после seed_demo «дроп» перестал бы выглядеть новым, а входящие — свежими."""
+    g_acc, d_acc, drop = _template()
+    seeded_at = _seeded_at(drop)
+    shift = timezone.now() - seeded_at
+
+    gulnara, g_copy = _copy_person(g_acc, stage.lang)
+    daniyar, d_copy = _copy_person(d_acc)
+    scammer, s_copy = _copy_person(drop)
+    for acc in (g_copy, d_copy, s_copy):
+        acc.opened_at += shift
+        acc.save(update_fields=["opened_at"])
+    TrustedContact.objects.create(client=gulnara, trusted=daniyar, relation="son")
+    Loan.objects.bulk_create([Loan(client=gulnara, amount=x.amount, issued_at=x.issued_at + shift)
+                              for x in Loan.objects.filter(client=g_acc.owner)])
+
+    # история только из seed_demo (не из прошлых прогонов на исходных героях)
+    mapping = {g_acc.id: g_copy, d_acc.id: d_copy, drop.id: s_copy}
+    source = (Transfer.objects.filter(Q(sender_account__in=mapping) | Q(recipient_account__in=mapping),
+                                      status=Transfer.Status.CONFIRMED, created_at__lte=seeded_at)
+              .order_by("created_at"))
+    copies = []
+    for t in source:
+        copies.append(Transfer(
+            sender_account=mapping.get(t.sender_account_id) or t.sender_account,
+            recipient_account=mapping.get(t.recipient_account_id) or t.recipient_account,
+            amount=t.amount, created_at=t.created_at + shift,
+            completed_at=(t.completed_at or t.created_at) + shift, status=t.status, signals=t.signals))
+    Transfer.objects.bulk_create(copies)
+
+    # паспорт счёта мошенника: счётчики — по сдвинутой истории, графовые признаки — как у исходного счёта
+    for p in RecipientPassport.objects.filter(account=drop):
+        state = F.new_passport_state()
+        for t in copies:
+            ts = t.completed_at.timestamp()
+            if t.recipient_account_id == s_copy.id:
+                F.passport_add_incoming(state, t.sender_account_id, ts, float(t.amount))
+            elif t.sender_account_id == s_copy.id:
+                F.passport_add_outgoing(state, t.recipient_account_id, ts, float(t.amount))
+        RecipientPassport.objects.create(viewer_bank_id=p.viewer_bank_id, account=s_copy, state=state,
+                                         graph=dict(p.graph))
+
+    session = DemoSession.objects.create(stage=stage, device_id=device_id[:64], client=gulnara, trusted=daniyar,
+                                         scam_account=s_copy)
+    if stage.pinned_id is None:
+        stage.pinned = session
+        stage.save(update_fields=["pinned"])
+    return session
+
+
+def join(stage_code: str, device_id: str = "") -> DemoSession:
+    stage = Stage.objects.filter(code=stage_code).first()
+    if stage is None:
+        raise InterventionError("stage_not_found", "Ссылка демо устарела — отсканируйте QR ещё раз", status=404)
+    if device_id:
+        existing = stage.sessions.filter(device_id=device_id).order_by("-id").first()
+        if existing:
+            return existing   # тот же телефон перезагрузил страницу — продолжаем его сессию
+    if stage.sessions.count() >= MAX_SESSIONS_PER_STAGE:
+        raise InterventionError("stage_full", "Слишком много демо-сессий — попросите сбросить демо", status=429)
+    session = create_session(stage, device_id)
+    transaction.on_commit(lambda: broadcast_stage(stage.id))
+    return session
+
+
+def _delete_session_data(session: DemoSession) -> None:
+    accounts = [a.id for a in Account.objects.filter(owner__in=[session.client_id, session.trusted_id])] + [
+        session.scam_account_id]
+    Transfer.objects.filter(Q(sender_account__in=accounts) | Q(recipient_account__in=accounts)).delete()
+    owners = [session.client_id, session.trusted_id, session.scam_account.owner_id]
+    session.delete()
+    Client.objects.filter(id__in=owners).delete()
+
+
+@transaction.atomic
+def reset(stage: Stage) -> int:
+    """«Сбросить демо»: удаляет все сессии сцены вместе с копиями. QR остаётся тем же."""
+    sessions = list(stage.sessions.select_related("scam_account"))
+    ids = [s.id for s in sessions]
+    Stage.objects.filter(id=stage.id).update(pinned=None)
+    for s in sessions:
+        _delete_session_data(s)
+    transaction.on_commit(lambda: [send_session(i, {"type": "ended"}) for i in ids])
+    transaction.on_commit(lambda: broadcast_stage(stage.id))
+    return len(ids)
+
+
+def cleanup(older_than: timedelta) -> int:
+    """Удаляет сессии старше заданного срока (на случай, если сброс забыли)."""
+    n = 0
+    for s in DemoSession.objects.filter(created_at__lt=timezone.now() - older_than).select_related("scam_account"):
+        stage_id, sid = s.stage_id, s.id
+        with transaction.atomic():
+            _delete_session_data(s)
+        send_session(sid, {"type": "ended"})
+        broadcast_stage(stage_id)
+        n += 1
+    return n
+
+
+# --------------------------------------------------------------------------- состояние
+def session_for_client(client: Client) -> DemoSession | None:
+    return DemoSession.objects.filter(Q(client=client) | Q(trusted=client)).first()
+
+
+def apply_session_signals(client: Client, signals: dict) -> dict:
+    """Сигнал «идёт звонок» для веб-демо приходит с пульта: в браузере его неоткуда взять."""
+    session = DemoSession.objects.filter(client=client).first()
+    if session and session.on_call:
+        signals = {**signals, "on_call": True}
+    return signals
+
+
+def latest_transfer(session: DemoSession) -> Transfer | None:
+    return (Transfer.objects.select_related("sender_account", "recipient_account__bank", "recipient_account__owner")
+            .filter(sender_account__owner=session.client_id).order_by("-created_at").first())
+
+
+def _ledger_view(session: DemoSession, transfer: Transfer | None) -> dict:
+    records = []
+    if transfer is not None:
+        t_hash = hashing.transfer_hash(transfer.id)
+        outbox = {r.payload.get("response_hash"): r for r in
+                  LedgerOutbox.objects.filter(kind="record_warning", payload__transfer_hash=t_hash)}
+        ev = WarningEvidence.objects.filter(transfer=transfer).first()
+        for r in (ev.responses if ev else []):
+            row = outbox.get(r.get("response_hash"))
+            records.append({"response": r["response"], "timestamp": r["timestamp"], "transfer_hash": t_hash,
+                            "status": row.status if row else "pending", "tx_id": row.tx_id if row else ""})
+    acc_hash = hashing.account_hash(session.scam_account.number)
+    flag_rows = LedgerOutbox.objects.filter(kind="flag_account", payload__account_hash=acc_hash).order_by("id")
+    flags = [{"reason": r.payload.get("reason", ""), "status": r.status, "tx_id": r.tx_id,
+              "at": r.created_at.isoformat()} for r in flag_rows]
+    known = KnownFlag.objects.filter(account_hash=acc_hash).exists()
+    return {"records": records, "account_hash": acc_hash, "flagged": known or bool(flags), "flags": flags}
+
+
+def session_snapshot(session: DemoSession, lang: str) -> dict:
+    t = latest_transfer(session)
+    data = present_transfer(t, lang) if t else None
+    if data is not None:
+        data["assistant_messages"] = [{"role": m.role, "text": m.text, "provider": m.provider,
+                                       "at": m.created_at.isoformat()} for m in t.assistant_messages.all()]
+    acc = Account.objects.filter(owner=session.client_id).order_by("id").first()
+    return {
+        "id": session.id,
+        "created_at": session.created_at.isoformat(),
+        "on_call": session.on_call,
+        "client": {"name": session.client.full_name, "balance": str(acc.balance) if acc else "0"},
+        "trusted": {"name": session.trusted.full_name},
+        "scam_account": session.scam_account.number,
+        "transfer": data,
+        "ledger": _ledger_view(session, t),
+    }
+
+
+def stage_state(stage: Stage) -> dict:
+    stage.refresh_from_db()
+    sessions = list(stage.sessions.select_related("client", "trusted", "scam_account"))
+    pinned = next((s for s in sessions if s.id == stage.pinned_id), None)
+    return {
+        "code": stage.code,
+        "lang": stage.lang,
+        "join_path": f"/demo/{stage.code}",
+        "sessions": [{"id": s.id, "created_at": s.created_at.isoformat(), "on_call": s.on_call,
+                      "pinned": s.id == stage.pinned_id} for s in sessions],
+        "pinned": session_snapshot(pinned, stage.lang) if pinned else None,
+    }
+
+
+def pinned_session(stage: Stage) -> DemoSession:
+    session = DemoSession.objects.select_related("client", "trusted", "scam_account").filter(id=stage.pinned_id).first()
+    if session is None:
+        raise InterventionError("no_session", "Ещё никто не зашёл по QR", status=409)
+    return session
+
+
+def set_on_call(stage: Stage, on_call: bool) -> DemoSession:
+    session = pinned_session(stage)
+    session.on_call = on_call
+    session.save(update_fields=["on_call"])
+    transaction.on_commit(lambda: send_session(session.id, {"type": "signals", "on_call": on_call}))
+    transaction.on_commit(lambda: broadcast_stage(stage.id))
+    return session
+
+
+def respond_as_trusted(stage: Stage, decision: str) -> TrustedRequest:
+    session = pinned_session(stage)
+    req = (TrustedRequest.objects.filter(trusted=session.trusted, status=TrustedRequest.Status.PENDING)
+           .order_by("-id").first())
+    if req is None:
+        raise InterventionError("request_not_found", "Нет запроса доверенному лицу, ждущего ответа", status=409)
+    return trusted_respond(session.trusted, req.id, decision)
+
+
+def pin(stage: Stage, session_id: int) -> None:
+    if not stage.sessions.filter(id=session_id).exists():
+        raise InterventionError("session_not_found", "Сессия не найдена", status=404)
+    stage.pinned_id = session_id
+    stage.save(update_fields=["pinned"])
+    transaction.on_commit(lambda: broadcast_stage(stage.id))
+
+
+# --------------------------------------------------------------------------- рассылка по WebSocket
+def stage_group(stage_id: int) -> str:
+    return f"stage-{stage_id}"
+
+
+def session_group(session_id: int) -> str:
+    return f"session-{session_id}"
+
+
+def _send(group: str, message: dict) -> None:
+    """Никогда не бросает: недоступность Redis не должна ломать перевод — клиенты подстрахованы опросом."""
+    try:
+        from channels.layers import get_channel_layer
+
+        layer = get_channel_layer()
+        if layer is not None:
+            async_to_sync(layer.group_send)(group, message)
+    except Exception as e:  # noqa: BLE001
+        log.warning("рассылка в %s не удалась: %s", group, e)
+
+
+def send_session(session_id: int, payload: dict) -> None:
+    _send(session_group(session_id), {"type": "push", "payload": payload})
+
+
+def broadcast_stage(stage_id: int) -> None:
+    stage = Stage.objects.filter(id=stage_id).first()
+    if stage is None or not settings.CHANNEL_LAYERS:
+        return
+    _send(stage_group(stage_id), {"type": "push", "payload": {"type": "state", "state": stage_state(stage)}})
+
+
+def notify_client_change(client_ids: set[int]) -> None:
+    """Что-то изменилось у клиентов сессии (перевод, ассистент, доверенное лицо, реестр) — обновить пульт и телефоны."""
+    sessions = DemoSession.objects.filter(Q(client__in=client_ids) | Q(trusted__in=client_ids)
+                                          | Q(scam_account__owner__in=client_ids)).values_list("id", "stage_id")
+    for session_id, stage_id in sessions:
+        send_session(session_id, {"type": "changed"})
+        broadcast_stage(stage_id)

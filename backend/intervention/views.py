@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from bank.models import Transfer
 from sabyr.api import lang_of
+from stage import services as stage_services
 
 from . import services
 from .serializers import (CheckRequestSerializer, ConfirmRequestSerializer, ErrorSerializer,
@@ -26,9 +27,10 @@ class _ReportSerializer(serializers.Serializer):
 def check(request):
     s = CheckRequestSerializer(data=request.data)
     s.is_valid(raise_exception=True)
+    signals = dict(s.validated_data.get("signals") or {})
+    signals = stage_services.apply_session_signals(request.user, signals)   # «звонок» с пульта живого демо
     transfer, ledger_info = services.check_transfer(
-        request.user, s.validated_data["recipient_account"], s.validated_data["amount"],
-        dict(s.validated_data.get("signals") or {}))
+        request.user, s.validated_data["recipient_account"], s.validated_data["amount"], signals)
     return Response(services.present_transfer(transfer, lang_of(request), ledger_info))
 
 

@@ -1,0 +1,155 @@
+"""API живого демо: вход добровольца по QR и пульт ведущего (по ключу STAGE_KEY)."""
+import secrets
+
+from django.conf import settings
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from bank.views import client_json
+from intervention.services import InterventionError
+from sabyr.api import parse
+
+from . import services
+from .models import Stage
+
+TAG = ["stage"]
+_Join = inline_serializer("DemoJoinRequest", {"device_id": serializers.CharField(required=False, allow_blank=True,
+                                                                                 max_length=64)})
+_Call = inline_serializer("StageCallRequest", {"on_call": serializers.BooleanField()})
+_Decision = inline_serializer("StageTrustedRequest", {"decision": serializers.ChoiceField(choices=["approve", "decline"])})
+_Pin = inline_serializer("StagePinRequest", {"session_id": serializers.IntegerField()})
+_Settings = inline_serializer("StageSettingsRequest", {"lang": serializers.ChoiceField(choices=["kz", "ru"])})
+
+
+def _operator_stage(request, code: str | None = None) -> Stage | None:
+    """Пульт и экран сцены — только с ключом ведущего. Без STAGE_KEY в .env сцена выключена."""
+    key = settings.STAGE_KEY
+    given = request.headers.get("X-Stage-Key", "")
+    if not key or not secrets.compare_digest(given.encode(), key.encode()):
+        raise InterventionError("stage_forbidden", "Нужен ключ ведущего (STAGE_KEY)", status=403)
+    if code is None:
+        return None
+    stage = Stage.objects.filter(code=code).first()
+    if stage is None:
+        raise InterventionError("stage_not_found", "Сцена не найдена", status=404)
+    return stage
+
+
+def _session_json(session) -> dict:
+    return {"session_id": session.id, "on_call": session.on_call, "recipient": session.scam_account.number}
+
+
+@extend_schema(summary="Вход добровольца по QR: свежая демо-сессия", tags=TAG, auth=[], request=_Join,
+               description="Создаёт изолированные копии героев сценария (Гульнара, её доверенное лицо, счёт мошенника) "
+                           "и возвращает токен Гульнары. Повторный вход с того же device_id продолжает ту же сессию.",
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def join(request, code):
+    data = parse(_Join, request.data)
+    session = services.join(code, data.get("device_id", ""))
+    return Response({"token": session.client.api_token, "client": client_json(session.client),
+                     **_session_json(session)})
+
+
+@extend_schema(summary="Демо-сессия текущего клиента (для опроса телефоном)", tags=TAG,
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+def my_session(request):
+    session = services.session_for_client(request.user)
+    if session is None:
+        raise InterventionError("session_ended", "Демо-сессия завершена", status=404)
+    role = "client" if session.client_id == request.user.id else "trusted"
+    return Response({**_session_json(session), "role": role})
+
+
+@extend_schema(summary="Текущая сцена (создаётся при первом обращении)", tags=TAG, auth=[],
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def current(request):
+    _operator_stage(request)
+    stage = Stage.objects.order_by("-id").first() or Stage.objects.create()
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Состояние сцены: сессии и события выбранной", tags=TAG, auth=[],
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def state(request, code):
+    return Response(services.stage_state(_operator_stage(request, code)))
+
+
+@extend_schema(summary="Язык новых демо-сессий", tags=TAG, auth=[], request=_Settings, responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def stage_settings(request, code):
+    stage = _operator_stage(request, code)
+    stage.lang = parse(_Settings, request.data)["lang"]
+    stage.save(update_fields=["lang"])
+    services.broadcast_stage(stage.id)
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Сигнал «идёт звонок» для выбранной сессии", tags=TAG, auth=[], request=_Call,
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def call(request, code):
+    stage = _operator_stage(request, code)
+    services.set_on_call(stage, parse(_Call, request.data)["on_call"])
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Ответ за доверенное лицо выбранной сессии", tags=TAG, auth=[], request=_Decision,
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def trusted(request, code):
+    stage = _operator_stage(request, code)
+    services.respond_as_trusted(stage, parse(_Decision, request.data)["decision"])
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Вход доверенным лицом выбранной сессии (телефон ведущего)", tags=TAG, auth=[],
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def trusted_login(request, code):
+    session = services.pinned_session(_operator_stage(request, code))
+    return Response({"token": session.trusted.api_token, "client": client_json(session.trusted),
+                     "session_id": session.id})
+
+
+@extend_schema(summary="Выбрать сессию, за которой следят пульт и экран", tags=TAG, auth=[], request=_Pin,
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def pin(request, code):
+    stage = _operator_stage(request, code)
+    services.pin(stage, parse(_Pin, request.data)["session_id"])
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Сбросить демо: удалить все сессии сцены", tags=TAG, auth=[], request=None,
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def reset(request, code):
+    stage = _operator_stage(request, code)
+    removed = services.reset(stage)
+    return Response({"removed": removed, **services.stage_state(stage)})

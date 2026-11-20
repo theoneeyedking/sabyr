@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "assistant",
     "trusted",
     "ledgerclient",
+    "stage",
 ]
 
 MIDDLEWARE = [
@@ -76,6 +77,8 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Защита клиента от социальной инженерии перед переводом денег.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # одинаковое поле decision у ответа доверенного лица и у пульта сцены — одно перечисление
+    "ENUM_NAME_OVERRIDES": {"TrustedDecisionEnum": ["approve", "decline"]},
 }
 
 # --- Sabyr ---
@@ -110,3 +113,13 @@ LLM_REASONS = env_bool("LLM_REASONS", True)
 LLM_DAILY_LIMIT = int(os.environ.get("LLM_DAILY_LIMIT", "0"))
 OWN_LLM_URL = os.environ.get("OWN_LLM_URL", "http://llm:8001/v1")
 OWN_LLM_MODEL = os.environ.get("OWN_LLM_MODEL", "sabyr-assistant")
+
+# --- Живое демо на сцене ---
+# Ключ ведущего для пульта и экрана сцены; пусто — сцена выключена (эндпоинты отвечают 403).
+STAGE_KEY = os.environ.get("STAGE_KEY", "")
+# События пульту и телефонам идут через Redis: HTTP (gunicorn) и WebSocket (процесс ws) — разные процессы.
+# Без REDIS_URL рассылки нет, телефон и пульт обновляются опросом.
+ASGI_APPLICATION = "sabyr.asgi.application"
+REDIS_URL = os.environ.get("REDIS_URL", "")
+CHANNEL_LAYERS = {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer",
+                              "CONFIG": {"hosts": [REDIS_URL]}}} if REDIS_URL else {}

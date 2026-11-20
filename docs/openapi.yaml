@@ -76,6 +76,63 @@ paths:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
           description: ''
+  /api/demo/{code}/join:
+    post:
+      operationId: demo_join_create
+      description: Создаёт изолированные копии героев сценария (Гульнара, её доверенное
+        лицо, счёт мошенника) и возвращает токен Гульнары. Повторный вход с того же
+        device_id продолжает ту же сессию.
+      summary: 'Вход добровольца по QR: свежая демо-сессия'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DemoJoinRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DemoJoinRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DemoJoinRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/demo/session:
+    get:
+      operationId: demo_session_retrieve
+      summary: Демо-сессия текущего клиента (для опроса телефоном)
+      tags:
+      - stage
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/ledger/warnings/{transfer_hash}:
     get:
       operationId: ledger_warnings_retrieve
@@ -166,6 +223,208 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Passport'
+          description: ''
+  /api/stage/{code}:
+    get:
+      operationId: stage_retrieve
+      summary: 'Состояние сцены: сессии и события выбранной'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/call:
+    post:
+      operationId: stage_call_create
+      summary: Сигнал «идёт звонок» для выбранной сессии
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageCallRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageCallRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageCallRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/pin:
+    post:
+      operationId: stage_pin_create
+      summary: Выбрать сессию, за которой следят пульт и экран
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StagePinRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StagePinRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StagePinRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/reset:
+    post:
+      operationId: stage_reset_create
+      summary: 'Сбросить демо: удалить все сессии сцены'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/settings:
+    post:
+      operationId: stage_settings_create
+      summary: Язык новых демо-сессий
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageSettingsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageSettingsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageSettingsRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/trusted:
+    post:
+      operationId: stage_trusted_create
+      summary: Ответ за доверенное лицо выбранной сессии
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageTrustedRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageTrustedRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageTrustedRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/trusted-login:
+    get:
+      operationId: stage_trusted_login_retrieve
+      summary: Вход доверенным лицом выбранной сессии (телефон ведущего)
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/current:
+    get:
+      operationId: stage_current_retrieve
+      summary: Текущая сцена (создаётся при первом обращении)
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/transfers/{transfer_id}:
     get:
@@ -620,6 +879,12 @@ components:
       description: |-
         * `confirm` - confirm
         * `cancel` - cancel
+    DemoJoinRequest:
+      type: object
+      properties:
+        device_id:
+          type: string
+          maxLength: 64
     DemoUsers:
       type: object
       properties:
@@ -865,6 +1130,34 @@ components:
         * `llm` - llm
         * `partial` - partial
         * `template` - template
+    StageCallRequest:
+      type: object
+      properties:
+        on_call:
+          type: boolean
+      required:
+      - on_call
+    StagePinRequest:
+      type: object
+      properties:
+        session_id:
+          type: integer
+      required:
+      - session_id
+    StageSettingsRequest:
+      type: object
+      properties:
+        lang:
+          $ref: '#/components/schemas/LangEnum'
+      required:
+      - lang
+    StageTrustedRequest:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/TrustedDecisionEnum'
+      required:
+      - decision
     TransferState:
       type: object
       properties:
@@ -953,6 +1246,14 @@ components:
           maxLength: 64
       required:
       - phone
+    TrustedDecisionEnum:
+      enum:
+      - approve
+      - decline
+      type: string
+      description: |-
+        * `approve` - approve
+        * `decline` - decline
     TrustedIncoming:
       type: object
       properties:
@@ -1017,18 +1318,10 @@ components:
         request_id:
           type: integer
         decision:
-          $ref: '#/components/schemas/TrustedRespondInDecisionEnum'
+          $ref: '#/components/schemas/TrustedDecisionEnum'
       required:
       - decision
       - request_id
-    TrustedRespondInDecisionEnum:
-      enum:
-      - approve
-      - decline
-      type: string
-      description: |-
-        * `approve` - approve
-        * `decline` - decline
   securitySchemes:
     tokenAuth:
       type: apiKey

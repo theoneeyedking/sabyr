@@ -22,13 +22,24 @@ services:
     ports:
       - "127.0.0.1:${DB_PORT:-5432}:5432"   # БД доступна только с этой машины
 
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    image: sabyr-backend
     env_file: .env
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     ports:
       - "${API_PORT:-8000}:8000"
@@ -37,6 +48,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # WebSocket живого демо (пульт ↔ телефон добровольца). Тот же образ, отдельный ASGI-процесс:
+  # HTTP остаётся на gunicorn, события между процессами идут через Redis.
+  ws:
+    image: sabyr-backend
+    env_file: .env
+    command: ["uvicorn", "sabyr.asgi:application", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${WS_PORT:-8002}:8000"
 
   ledger-gateway:
     profiles: ["ledger"]
