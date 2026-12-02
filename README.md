@@ -20,7 +20,7 @@ Hyperledger Fabric — без персональных данных, тольк�
 
 ## Запуск одной командой
 
-Нужны Docker (compose v2), git, curl, jq и Go ≥ 1.23 (Go нужен скрипту Fabric для сборки чейнкода).
+Нужны Docker (compose v2), git, curl и jq. Go ≥ 1.23 не обязателен: если его нет, чейнкод собирается в контейнере.
 
 ```bash
 cp .env.example .env        # поменяйте пароли и LEDGER_GATEWAY_TOKEN, вставьте LLM_API_KEY
@@ -39,7 +39,9 @@ make demo
 | Веб-версия приложения | https://sabyr-three.vercel.app — ходит в API, указанный в «Демо-меню» (по умолчанию `http://localhost:8000`, то есть в стенд на вашей машине) |
 | Проверка сценария по HTTP | `python scripts/demo_check.py` |
 | Чистый лист перед повторным показом | `make demo-reset` (новый реестр + свежие данные) |
-| Живое демо с добровольцем из зала | `/stage/` — экран сцены с QR, `/stage/control.html` — пульт ведущего; подробности — [docs/stage-demo.md](docs/stage-demo.md) |
+| Поднять стенд после перезагрузки, ничего не стирая | `make demo-start` |
+| Живое демо с добровольцем из зала | `/stage/` — экран сцены с QR, `/stage/control.html` — пульт ведущего; подробности — [docs/stage-demo.md](docs/stage-demo.md), порядок действий в день показа — [docs/final-runbook.md](docs/final-runbook.md) |
+| Готовность стенда к показу | `make preflight` или `/stage/health.html` — backend, данные, Redis, WebSocket, реестр, остаток лимита LLM |
 
 Порты заняты другими проектами — поменяйте `API_PORT`, `DB_PORT`, `LEDGER_PORT` в `.env`.
 
@@ -71,6 +73,7 @@ make demo
 | Перевод по номеру телефона | ✅ получатель — телефон или номер счёта |
 | «Сообщить о мошенничестве» после отмены перевода | ✅ `POST /api/transfers/report`: счёт получателя помечается в реестре, ответ клиента фиксируется |
 | Мобильное приложение (Expo, kz/ru) | ✅ в web все экраны ходят в настоящий API; e2e-прогон 36/36 |
+| Живое демо со своего телефона по QR | ✅ изолированная сессия на каждый вход, пульт ведущего, экран сцены, второй акт (Банк Б видит отметку из реестра); проверено на 4 эмулированных телефонах с Fabric и LLM и под нагрузкой 30 одновременных зрителей; на живых телефонах **не проверялось** |
 | Нативные сигналы Android (звонок, демонстрация экрана) | ⚠️ модуль написан, на устройстве **не проверялся**; в демо сигнал звонка включается в демо-меню |
 | Своя дообученная LLM (`LLM_PROVIDER=own`) | 🕓 в планах: датасет 1600 диалогов и скрипты LoRA готовы, веса не обучены (нужен GPU) — [ml/llm/README.md](ml/llm/README.md) |
 | Push-уведомление доверенному лицу | 🕓 в планах (сейчас — опрос, приложение должно быть открыто) |
@@ -179,7 +182,7 @@ python -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt &&
 make test-ml          # генератор данных, логика риска, датасет диалогов
 docker compose up -d db
 DATABASE_URL=postgres://sabyr:<пароль из .env>@localhost:5432/sabyr make test-backend   # пороги, сценарий демо, ассистент, OpenAPI
-make test-chaincode   # чейнкод
+make test-chaincode   # чейнкод (без Go на машине — в контейнере)
 cd mobile && npm install && npx tsc --noEmit && npx jest
 ```
 
@@ -204,6 +207,9 @@ cd mobile && npm install && npx tsc --noEmit && npx jest
 | `API_PORT`, `DB_PORT`, `LEDGER_PORT` | порты стенда на хосте |
 | `SABYR_COOLDOWN_MINUTES` | длительность паузы (для показа можно уменьшить) |
 | `STAGE_KEY` | ключ ведущего для пульта и экрана живого демо; пусто — сцена выключена |
+| `STAGE_PUBLIC_URL` | адрес, по которому стенд открывают телефоны (его кодирует QR); пусто — адрес страницы экрана сцены |
+| `STAGE_LLM_PINNED_ONLY` | `1` — в живом демо к LLM обращается только сессия, выбранная на пульте; остальным вошедшим по QR — шаблоны и заготовки |
+| `GUNICORN_WORKERS`, `GUNICORN_THREADS` | процессы и потоки backend (по умолчанию 4 × 16) |
 | `REDIS_URL` | Redis для событий WebSocket между backend и процессом `ws` |
 | `SABYR_DOMAIN`, `HTTP_PORT`, `HTTPS_PORT` | домен и порты Caddy в `docker-compose.prod.yml` |
 | `SABYR_TRUSTED_WAIT_MINUTES` | сколько минут ждём ответа доверенного лица; без ответа перевод отменяется (по умолчанию 30) |
