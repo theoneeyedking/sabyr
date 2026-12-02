@@ -323,3 +323,49 @@ def test_health_llm_limit_exhausted(stage, operator, ledger, settings):
     assert checks["llm"]["status"] == "fail" and checks["llm"]["left"] == 0
     probe = operator.post("/api/stage/health/llm").json()       # проба честно сообщает, что лимит исчерпан
     assert probe["status"] == "fail"
+
+
+def test_ledger_queue_serves_session_on_screen_first(stage, operator, ledger, settings):
+    """Очередь в реестр последовательная: записи зала не должны задерживать отметку счёта добровольца."""
+    from ledgerclient.models import LedgerOutbox
+    from ledgerclient.service import drain_outbox
+
+    settings.LEDGER_SYNC = False                                # записи копятся в очереди, как при занятом реестре
+    v_api, v = join(stage, "volunteer")                         # первая сессия — на экране
+    s_api, s = join(stage, "spectator")
+    call = {"on_call": True, "screen_share": False, "session_seconds": 45}
+    t_s = check(s_api, s["recipient"], call).json()             # зритель успел раньше
+    t_v = check(v_api, v["recipient"], call).json()
+    operator.post(f"/api/stage/{stage.code}/trusted", {"decision": "decline"}, format="json")
+
+    rows = {r.payload.get("transfer_hash") or r.payload["account_hash"]: r.priority
+            for r in LedgerOutbox.objects.filter(status="pending")}
+    assert rows[hashing.transfer_hash(t_v["transfer_id"])] == 1
+    assert rows[hashing.account_hash(v["recipient"])] == 1
+    assert rows[hashing.transfer_hash(t_s["transfer_id"])] == 0
+
+    assert drain_outbox() == 4
+    written = [c for c in ledger.calls if c[0] in ("warning", "flag")]
+    assert [c[0] for c in written] == ["warning", "warning", "flag", "warning"]
+    assert written[-1][2] == hashing.transfer_hash(t_s["transfer_id"])     # запись зрителя — последней
+    assert written[0][2] == written[1][2] == hashing.transfer_hash(t_v["transfer_id"])
+
+
+def test_priority_keeps_order_within_one_transfer(stage, operator, ledger, settings):
+    """Сессию вывели на экран посреди перевода: её более ранние записи поднимаются вместе с новыми."""
+    from ledgerclient.models import LedgerOutbox
+    from ledgerclient.service import drain_outbox
+
+    settings.LEDGER_SYNC = False
+    join(stage, "first")
+    api, body = join(stage, "second")
+    t = check(api, body["recipient"], {"on_call": True, "screen_share": False, "session_seconds": 45}).json()
+    assert LedgerOutbox.objects.get(payload__transfer_hash=hashing.transfer_hash(t["transfer_id"])).priority == 0
+    operator.post(f"/api/stage/{stage.code}/pin", {"session_id": body["session_id"]}, format="json")
+    api.post("/api/transfers/confirm", {"transfer_id": t["transfer_id"], "decision": "cancel"}, format="json")
+    rows = list(LedgerOutbox.objects.filter(payload__transfer_hash=hashing.transfer_hash(t["transfer_id"])).order_by("id"))
+    assert [r.priority for r in rows] == [1, 1]
+    drain_outbox()
+    entries = ledger.warnings[hashing.transfer_hash(t["transfer_id"])]["entries"]
+    assert [e["timestamp"] for e in entries] == sorted(e["timestamp"] for e in entries)
+    assert len(entries) == 2

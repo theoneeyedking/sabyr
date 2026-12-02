@@ -10,6 +10,7 @@ from decimal import Decimal
 from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F as F_
 from django.db.models import Q
 from django.utils import timezone
 
@@ -29,8 +30,9 @@ from .models import DemoSession, Stage
 log = logging.getLogger(__name__)
 
 # Сколько сессий живёт одновременно. Сверх предела самая старая сессия не с экрана завершается:
-# по QR с проектора может зайти весь зал, и добровольцу отказывать нельзя.
-MAX_SESSIONS_PER_STAGE = 30
+# по QR с проектора может зайти весь зал, и добровольцу отказывать нельзя. Предел мягкий: одновременные
+# входы могут превысить его на несколько сессий.
+MAX_SESSIONS_PER_STAGE = 60
 # Второй акт: клиент другого банка переводит на тот же счёт мошенника
 SECOND_ACT_AMOUNT = Decimal("60000")
 SECOND_ACT_SIGNALS = {"on_call": False, "screen_share": False, "session_seconds": 80}
@@ -220,6 +222,13 @@ def llm_policy(client: Client):
     if session is None or session.stage.pinned_id == session.id:
         return nullcontext()
     return llm_blocked("демо-сессия не выбрана на пульте — LLM оставлена сессии на экране сцены")
+
+
+def on_screen(client_ids: set[int]) -> bool:
+    """Относится ли кто-то из клиентов к сессии, выбранной на пульте (герои сессии или владелец счёта мошенника)."""
+    return DemoSession.objects.filter(
+        Q(client__in=client_ids) | Q(trusted__in=client_ids) | Q(scam_account__owner__in=client_ids),
+        stage__pinned=F_("id")).exists()
 
 
 def latest_transfer(session: DemoSession) -> Transfer | None:

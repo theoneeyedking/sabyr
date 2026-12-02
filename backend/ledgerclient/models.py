@@ -29,6 +29,9 @@ class LedgerOutbox(models.Model):
     tx_id = models.CharField(max_length=80, blank=True)
     error = models.TextField(blank=True)
     attempts = models.PositiveSmallIntegerField(default=0)
+    # Записи с большим приоритетом уходят в реестр раньше остальных (живое демо: сессия на экране сцены).
+    # У записей одного перевода и одного счёта приоритет должен совпадать — порядок внутри ключа сохраняется.
+    priority = models.SmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
 

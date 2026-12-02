@@ -40,7 +40,7 @@ def _related_saved(sender, instance, **kwargs):
 
 
 @receiver(post_save, sender=LedgerOutbox)
-def _outbox_saved(sender, instance, **kwargs):
+def _outbox_saved(sender, instance, created=False, **kwargs):
     # запись ушла в реестр (или не ушла) — пульт показывает txId
     from .models import DemoSession
 
@@ -60,4 +60,22 @@ def _outbox_saved(sender, instance, **kwargs):
             "account__owner_id", flat=True).first()
         if acc:
             owners = {acc}
+    if created and owners:
+        _prioritize(instance, owners, t_hash, acc_hash)
     _notify(owners)
+
+
+def _prioritize(row: LedgerOutbox, owners: set[int], t_hash, acc_hash) -> None:
+    """Записи сессии на экране сцены уходят в реестр вперёд записей остальных вошедших по QR.
+
+    Очередь в реестр последовательная (около 2 с на запись): без приоритета отметка счёта добровольца
+    ждала бы, пока запишутся предупреждения всего зала, и второй акт пришлось бы ждать минутами.
+    """
+    from .services import on_screen
+
+    if not on_screen(owners):
+        return
+    pending = LedgerOutbox.objects.filter(status=LedgerOutbox.Status.PENDING)
+    # вместе с новой записью поднимаем и более ранние по тому же ключу — порядок внутри ключа сохраняется
+    same_key = pending.filter(payload__transfer_hash=t_hash) if t_hash else pending.filter(payload__account_hash=acc_hash)
+    same_key.update(priority=1)

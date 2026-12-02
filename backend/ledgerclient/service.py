@@ -118,6 +118,7 @@ def drain_outbox(retries: int = 1) -> int:
     Порядок важен: записи одного перевода меняют один ключ реестра, и параллельные транзакции
     Fabric отклонил бы по MVCC-конфликту. Поэтому очередь разбирается последовательно, каждая
     запись ждёт подтверждения блока, а при ошибке разбор останавливается и повторяется позже.
+    Записи с приоритетом идут вперёд; внутри одного приоритета — по порядку создания.
     """
     with connection.cursor() as cur:
         cur.execute("SELECT pg_try_advisory_lock(%s)", [_OUTBOX_LOCK_KEY])
@@ -126,16 +127,21 @@ def drain_outbox(retries: int = 1) -> int:
     sent = 0
     try:
         for attempt in range(retries):
-            ids = list(LedgerOutbox.objects.filter(status=LedgerOutbox.Status.PENDING).order_by("id").values_list("id", flat=True))
-            if not ids:
-                break
             failed = False
-            for row_id in ids:
+            while True:
+                # следующую запись выбираем заново после каждой отправки: приоритетная запись, появившаяся
+                # во время разбора длинной очереди, уходит сразу после текущей, а не в конце
+                row_id = (LedgerOutbox.objects.filter(status=LedgerOutbox.Status.PENDING)
+                          .order_by("-priority", "id").values_list("id", flat=True).first())
+                if row_id is None:
+                    break
                 if not process_outbox_row(row_id):
                     failed = True
                     break
                 sent += 1
-            if failed and attempt + 1 < retries:
+            if not failed:
+                break
+            if attempt + 1 < retries:
                 time.sleep(min(2 ** attempt, 15))
     finally:
         with connection.cursor() as cur:
