@@ -11,7 +11,7 @@ from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.db import transaction
 from django.db.models import F as F_
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from assistant.providers import llm_blocked
@@ -66,13 +66,22 @@ def _new_number() -> str:
                    lambda v: Account.objects.filter(number=v).exists())
 
 
-def _copy_person(account: Account, lang: str | None = None) -> tuple[Client, Account]:
+def _seeded_balance(account: Account, seeded_at) -> Decimal:
+    """Баланс героя на момент заливки данных. Переводы, сделанные на исходных героях после seed_demo
+    (репетиция в обычном приложении, e2e-прогон), не должны менять то, что увидит доброволец."""
+    later = Transfer.objects.filter(status=Transfer.Status.CONFIRMED, created_at__gt=seeded_at)
+    spent = later.filter(sender_account=account).aggregate(s=Sum("amount"))["s"] or Decimal(0)
+    received = later.filter(recipient_account=account).aggregate(s=Sum("amount"))["s"] or Decimal(0)
+    return account.balance + spent - received
+
+
+def _copy_person(account: Account, seeded_at, lang: str | None = None) -> tuple[Client, Account]:
     o = account.owner
     client = Client.objects.create(bank_id=o.bank_id, full_name=o.full_name, age=o.age, phone=_new_phone(),
                                    lang=lang or o.lang, is_demo=False)
     copy = Account.objects.create(number=_new_number(), bank_id=account.bank_id, owner=client,
                                   display_name=account.display_name, opened_at=account.opened_at,
-                                  balance=account.balance)
+                                  balance=_seeded_balance(account, seeded_at))
     return client, copy
 
 
@@ -89,9 +98,9 @@ def create_session(stage: Stage, device_id: str = "") -> DemoSession:
     seeded_at = _seeded_at(drop)
     shift = timezone.now() - seeded_at
 
-    gulnara, g_copy = _copy_person(g_acc, stage.lang)
-    daniyar, d_copy = _copy_person(d_acc)
-    scammer, s_copy = _copy_person(drop)
+    gulnara, g_copy = _copy_person(g_acc, seeded_at, stage.lang)
+    daniyar, d_copy = _copy_person(d_acc, seeded_at)
+    scammer, s_copy = _copy_person(drop, seeded_at)
     for acc in (g_copy, d_copy, s_copy):
         acc.opened_at += shift
         acc.save(update_fields=["opened_at"])

@@ -369,3 +369,21 @@ def test_priority_keeps_order_within_one_transfer(stage, operator, ledger, setti
     entries = ledger.warnings[hashing.transfer_hash(t["transfer_id"])]["entries"]
     assert [e["timestamp"] for e in entries] == sorted(e["timestamp"] for e in entries)
     assert len(entries) == 2
+
+
+def test_session_balance_ignores_later_use_of_original_heroes(stage, ledger, gulnara):
+    """Репетиция в обычном приложении на исходной Гульнаре не меняет баланс добровольца."""
+    from bank.demo import FRIEND_ACCOUNT, GULNARA_ACCOUNT
+
+    r = gulnara.post("/api/transfers/check", {"recipient_account": FRIEND_ACCOUNT, "amount": "20000",
+                                              "signals": {"on_call": False, "screen_share": False,
+                                                          "session_seconds": 80}}, format="json").json()
+    assert r["action"] == "allow"
+    gulnara.post("/api/transfers/confirm", {"transfer_id": r["transfer_id"], "decision": "confirm"}, format="json")
+    assert Account.objects.get(number=GULNARA_ACCOUNT).balance == 2_280_000
+    _, body = join(stage)
+    assert body["client"]["account"]["balance"] == "2300000.00"
+    # и перевод знакомой в историю копии не попал
+    session = DemoSession.objects.get(id=body["session_id"])
+    assert not Transfer.objects.filter(sender_account__owner=session.client_id, amount=20000,
+                                       created_at__gte=r["created_at"]).exists()
