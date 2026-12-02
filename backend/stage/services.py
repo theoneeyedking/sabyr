@@ -11,7 +11,7 @@ from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.db import transaction
 from django.db.models import F as F_
-from django.db.models import Q, Sum
+from django.db.models import Exists, OuterRef, Q, Sum
 from django.utils import timezone
 
 from assistant.providers import llm_blocked
@@ -136,9 +136,9 @@ def create_session(stage: Stage, device_id: str = "") -> DemoSession:
 
     session = DemoSession.objects.create(stage=stage, device_id=device_id[:64], client=gulnara, trusted=daniyar,
                                          scam_account=s_copy)
-    if stage.pinned_id is None:
+    # первая сессия после сброса — на экран; условное обновление, чтобы одновременные входы не перезаписали друг друга
+    if stage.pinned_id is None and Stage.objects.filter(id=stage.id, pinned=None).update(pinned=session):
         stage.pinned = session
-        stage.save(update_fields=["pinned"])
     return session
 
 
@@ -158,11 +158,17 @@ def join(stage_code: str, device_id: str = "") -> DemoSession:
 
 
 def _make_room(stage: Stage) -> None:
-    """Освобождает место для нового входа: завершает самые старые сессии, кроме той, что на экране."""
+    """Освобождает место для нового входа: завершает самые старые сессии, кроме той, что на экране.
+
+    Сначала — те, где ещё не начали перевод (зритель отсканировал и смотрит): доброволец, которого ведущий
+    не успел вывести на экран, к этому моменту обычно уже переводит и уходит под вытеснение последним.
+    """
     extra = stage.sessions.count() - MAX_SESSIONS_PER_STAGE + 1
     if extra <= 0:
         return
-    victims = list(stage.sessions.exclude(id=stage.pinned_id).select_related("scam_account").order_by("id")[:extra])
+    own = Transfer.objects.filter(sender_account__owner=OuterRef("client_id"), created_at__gte=OuterRef("created_at"))
+    victims = list(stage.sessions.exclude(id=stage.pinned_id).annotate(active=Exists(own))
+                   .select_related("scam_account").order_by("active", "id")[:extra])
     if len(victims) < extra:
         raise InterventionError("stage_full", "Слишком много демо-сессий — попросите сбросить демо", status=429)
     ids = [v.id for v in victims]
@@ -273,8 +279,8 @@ def second_act_transfer(session: DemoSession) -> Transfer | None:
     """Перевод второго акта: на счёт мошенника этой сессии от клиента другого банка."""
     return (Transfer.objects.select_related("sender_account__owner", "sender_account__bank",
                                             "recipient_account__bank", "recipient_account__owner")
-            .filter(recipient_account=session.scam_account_id)
-            .exclude(sender_account__bank_id=session.scam_account.bank_id).order_by("-created_at").first())
+            .filter(recipient_account=session.scam_account_id, sender_account__number=AIDOS_ACCOUNT)
+            .order_by("-created_at").first())
 
 
 def _second_act_view(session: DemoSession, lang: str) -> dict | None:
@@ -297,12 +303,15 @@ def _second_act_view(session: DemoSession, lang: str) -> dict | None:
     }
 
 
+@transaction.atomic
 def second_act(stage: Stage) -> Transfer:
     """Второй акт с пульта: клиент Банка Б переводит на счёт мошенника выбранной сессии.
 
     Его банк этот счёт раньше не видел — отметка приходит из межбанковского реестра. Перевод только проверяется
     (деньги не уходят). Повторное нажатие возвращает тот же перевод.
     """
+    # двойное нажатие «Акт 2»: второй запрос ждёт первый на блокировке сцены и возвращает его перевод
+    stage = Stage.objects.select_for_update().get(id=stage.id)
     session = pinned_session(stage)
     existing = second_act_transfer(session)
     if existing is not None:

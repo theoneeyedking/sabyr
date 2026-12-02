@@ -35,7 +35,7 @@ stage-load: ## Нагрузочный прогон живого демо: 30 з�
 
 PROD_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.prod.yml
 tunnel: ## Временный публичный адрес для телефонов (Cloudflare Quick Tunnel). Открывает стенд в интернет!
-	$(PROD_COMPOSE) --profile tunnel up -d tunnel
+	$(PROD_COMPOSE) --profile tunnel up -d --force-recreate tunnel
 	@python3 scripts/tunnel_url.py
 
 tunnel-stop: ## Закрыть временный публичный адрес

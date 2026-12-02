@@ -8,6 +8,8 @@ name: sabyr
 services:
   db:
     image: postgres:16-alpine
+    # 4 процесса gunicorn × 16 потоков держат до 64 соединений, плюс ws и очередь реестра
+    command: ["postgres", "-c", "max_connections=200"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-sabyr}
       POSTGRES_USER: ${POSTGRES_USER:-sabyr}

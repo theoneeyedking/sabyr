@@ -4,6 +4,7 @@ import asyncio
 import pytest
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from bank.demo import DROP_ACCOUNT
@@ -387,3 +388,66 @@ def test_session_balance_ignores_later_use_of_original_heroes(stage, ledger, gul
     session = DemoSession.objects.get(id=body["session_id"])
     assert not Transfer.objects.filter(sender_account__owner=session.client_id, amount=20000,
                                        created_at__gte=r["created_at"]).exists()
+
+
+def test_full_stage_ends_idle_sessions_before_active(stage, ledger, monkeypatch):
+    monkeypatch.setattr(services, "MAX_SESSIONS_PER_STAGE", 3)
+    _, screen = join(stage, "screen")
+    volunteer_api, volunteer = join(stage, "volunteer")         # вошёл раньше зрителя, но уже переводит
+    _, idle = join(stage, "viewer")
+    assert check(volunteer_api, volunteer["recipient"]).status_code == 200
+    join(stage, "late")
+    ids = set(DemoSession.objects.filter(stage=stage).values_list("id", flat=True))
+    assert volunteer["session_id"] in ids and screen["session_id"] in ids
+    assert idle["session_id"] not in ids                        # первым завершён тот, кто только смотрит
+
+
+def test_second_act_ignores_other_bank_b_senders(stage, operator, ledger):
+    """Второй акт — только перевод Айдоса: чужой входящий из Банка Б не выдаёт себя за второй акт."""
+    _, body = join(stage)
+    session = DemoSession.objects.get(id=body["session_id"])
+    other = Account.objects.filter(bank__code="B").exclude(number="KZ55SBB0000000000034").first()
+    Transfer.objects.create(sender_account=other, recipient_account=session.scam_account, amount=1000,
+                            status="completed", created_at=timezone.now())
+    assert services.second_act_transfer(session) is None
+
+
+def test_one_ledger_drainer_per_process(monkeypatch):
+    from ledgerclient import service as ledger_service
+
+    started = []
+
+    class FakeThread:
+        def __init__(self, target, daemon):
+            started.append(target)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(ledger_service.threading, "Thread", FakeThread)
+    for _ in range(5):                                           # пять записей подряд — один поток
+        ledger_service._kick_drainer()
+    assert len(started) == 1
+    ledger_service._drainer_lock.release()
+
+
+def test_ledger_drainer_picks_up_late_record(db, monkeypatch):
+    from ledgerclient import service as ledger_service
+
+    calls = []
+
+    def fake_drain(retries=1):
+        calls.append(retries)
+        if len(calls) == 1:
+            ledger_service._drain_wanted.set()                    # запись пришла, пока поток заканчивал
+
+    class FakeConnection:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(ledger_service, "drain_outbox", fake_drain)
+    monkeypatch.setattr(ledger_service, "connection", FakeConnection())
+    assert ledger_service._drainer_lock.acquire(blocking=False)
+    ledger_service._drain_in_thread()
+    assert len(calls) == 2
+    assert not ledger_service._drainer_lock.locked()

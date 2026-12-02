@@ -6,7 +6,7 @@ import threading
 import time
 
 from django.conf import settings
-from django.db import close_old_connections, connection, transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -64,21 +64,44 @@ def _enqueue(kind: str, bank_id: str, payload: dict) -> LedgerOutbox:
     if settings.LEDGER_SYNC:
         process_outbox_row(row.id)
     else:
-        transaction.on_commit(lambda: threading.Thread(target=_drain_in_thread, daemon=True).start())
+        transaction.on_commit(_kick_drainer)
     return row
 
 
+# В каждом процессе очередь разбирает не больше одного фонового потока. Раньше поток запускался на каждую
+# запись: при наплыве зала десятки потоков держали по соединению с БД и упирались в max_connections.
+_drainer_lock = threading.Lock()
+_drain_wanted = threading.Event()
+
+
+def _kick_drainer() -> None:
+    _drain_wanted.set()
+    if _drainer_lock.acquire(blocking=False):
+        threading.Thread(target=_drain_in_thread, daemon=True).start()   # поток сам отпустит блокировку
+
+
 def _drain_in_thread() -> None:
+    held = True   # блокировку взял _kick_drainer для этого потока
     try:
-        for _ in range(30):  # если очередь занята другим потоком, дожидаемся и проверяем, что ничего не осталось
-            drain_outbox(retries=6)
-            if not LedgerOutbox.objects.filter(status=LedgerOutbox.Status.PENDING).exists():
-                break
-            time.sleep(1)
+        while True:
+            _drain_wanted.clear()
+            for _ in range(30):  # если очередь занята другим процессом, дожидаемся и проверяем, что ничего не осталось
+                drain_outbox(retries=6)
+                if not LedgerOutbox.objects.filter(status=LedgerOutbox.Status.PENDING).exists():
+                    break
+                time.sleep(1)
+            held = False
+            _drainer_lock.release()
+            # запись, поставленная, пока поток заканчивал работу, не должна остаться без разбора
+            if not _drain_wanted.is_set() or not _drainer_lock.acquire(blocking=False):
+                return
+            held = True
     except Exception:  # фоновый поток не должен падать молча
         log.exception("ошибка отправки очереди в реестр")
     finally:
-        close_old_connections()
+        if held:
+            _drainer_lock.release()
+        connection.close()   # поток одноразовый: соединение не должно висеть до conn_max_age
 
 
 def process_outbox_row(row_id: int) -> bool:
@@ -105,7 +128,8 @@ def process_outbox_row(row_id: int) -> bool:
         log.warning("запись в реестр не удалась (попытка %s): %s", row.attempts, e)
         if row.attempts >= 20:
             row.status = LedgerOutbox.Status.FAILED
-    row.save()
+    # только свои поля: priority мог поднять сигнал сцены, пока запись отправлялась
+    row.save(update_fields=["status", "tx_id", "error", "attempts"])
     return row.status != LedgerOutbox.Status.PENDING
 
 
