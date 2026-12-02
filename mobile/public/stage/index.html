@@ -60,6 +60,27 @@
     <ul class="records" id="records"></ul>
   </div>
 </section>
+<!-- Второй акт: клиент другого банка переводит на тот же счёт — отметка приходит из реестра -->
+<section class="act2 hidden" id="act2">
+  <div class="act2-story">
+    <div class="act2-kicker">Второй акт · другой банк</div>
+    <h1 id="act2-title"></h1>
+    <div class="chain">
+      <div class="node"><small>Первый акт</small><b id="act2-by">Банк А</b><span>пометил счёт мошенника</span></div>
+      <div class="link">→</div>
+      <div class="node ledger"><small>Hyperledger Fabric</small><b>Межбанковский реестр</b><span id="act2-hash"></span></div>
+      <div class="link">→</div>
+      <div class="node"><small>Сейчас</small><b id="act2-bank">Банк Б</b><span>видит отметку, хотя счёт ему не знаком</span></div>
+    </div>
+    <div class="act2-note" id="act2-note"></div>
+  </div>
+  <div class="panel">
+    <h2>Что видит клиент <span id="act2-bank2">Банка Б</span></h2>
+    <div class="gauge"><span class="score" id="act2-score"></span><span class="lvl" id="act2-level"></span></div>
+    <div class="bar"><i id="act2-bar"></i></div>
+    <ul class="reasons" id="act2-reasons"></ul>
+  </div>
+</section>
 <div class="corner-qr hidden" id="corner-qr"></div>
 
 <script type="module">
@@ -99,10 +120,13 @@ function render() {
     $('url').textContent = url.replace(/^https?:\/\//, '');
   }
   const p = state.pinned;
+  const act = p?.second_act;
   $('idle').classList.toggle('hidden', !!p);
-  $('live-view').classList.toggle('hidden', !p);
-  $('corner-qr').classList.toggle('hidden', !p);
+  $('live-view').classList.toggle('hidden', !p || !!act);
+  $('act2').classList.toggle('hidden', !act);
+  $('corner-qr').classList.toggle('hidden', !p || !!act);
   if (!p) return;
+  if (act) { renderAct2(p, act); return; }
 
   $('call').textContent = p.on_call ? '📞 Идёт звонок' : 'Звонка нет';
   $('call').classList.toggle('call', p.on_call);
@@ -146,6 +170,25 @@ function render() {
   $('flag').classList.toggle('hidden', !led.flagged);
   $('flag').textContent = `Счёт мошенника помечен — его видят все банки консорциума (хэш ${led.account_hash.slice(0, 12)}…)`;
   tick();
+}
+
+function renderAct2(p, act) {
+  const first = act.sender.name.split(' ')[0];
+  $('act2-title').textContent = `${first}, клиент другого банка, переводит ${money(act.amount)} на тот же счёт`;
+  $('act2-by').textContent = act.flagged_by.join(', ') || 'Банк А';
+  $('act2-bank').textContent = act.sender.bank;
+  $('act2-bank2').textContent = act.sender.bank.replace(/^Банк /, 'Банка ');
+  $('act2-hash').textContent = `в блоке только хэш счёта ${p.ledger.account_hash.slice(0, 12)}…`;
+  $('act2-note').textContent = act.from_ledger
+    ? 'Мошенник сменил жертву и банк — но счёт уже известен всем банкам консорциума.'
+    : 'Отметка из реестра в оценку не попала — проверьте готовность стенда.';
+  $('act2-score').textContent = act.risk.score ?? '—';
+  $('act2-score').style.color = LEVEL_COLOR[act.risk.level] || '#fff';
+  $('act2-level').textContent = `риск: ${LEVEL_LABEL[act.risk.level] || ''}`;
+  $('act2-bar').style.width = `${act.risk.score || 0}%`;
+  $('act2-bar').style.background = LEVEL_COLOR[act.risk.level] || '#fff';
+  $('act2-reasons').innerHTML = act.risk.reasons.map((r) => `<li class="${r.code === 'LEDGER_FLAG' ? 'key' : ''}">${esc(r.ru)}`
+    + `${r.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('');
 }
 
 function tick() {

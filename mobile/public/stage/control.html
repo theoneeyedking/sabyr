@@ -31,6 +31,7 @@
         <button class="btn big danger" id="decline" disabled>Данияр: «Отклонить»</button>
         <button class="btn big good" id="approve" disabled>Данияр: «Разрешить»</button>
       </div>
+      <button class="btn big soft" id="second-act" disabled>Акт 2: Банк Б переводит на тот же счёт</button>
       <div class="note" id="hint">Ждём, пока доброволец войдёт по QR-коду с экрана сцены.</div>
     </section>
 
@@ -44,6 +45,7 @@
         <div class="row">
           <a class="btn soft" id="open-screen" target="_blank" rel="noopener">Открыть экран сцены</a>
           <button class="btn soft" id="copy-join">Скопировать ссылку добровольца</button>
+          <a class="btn soft" id="open-health" target="_blank" rel="noopener">Готовность стенда</a>
         </div>
         <code id="join-url"></code>
         <div class="row">
@@ -66,6 +68,8 @@
         <ul class="sessions" id="sessions"><li class="note">Пока никого</li></ul>
         <button class="btn danger" id="reset">Сбросить демо</button>
         <div class="note">Удаляет все сессии и копии. QR на экране сцены остаётся тем же.</div>
+        <div class="note">К ИИ обращается только сессия «на экране»: если доброволец — не первый в списке,
+          нажмите у его сессии «Показать» до того, как он начнёт перевод.</div>
       </section>
     </div>
   </div>
@@ -118,6 +122,7 @@ async function act(method, path, body, btn) {
 $('call').onclick = () => act('POST', '/call', { on_call: !state.pinned.on_call }, $('call'));
 $('decline').onclick = () => act('POST', '/trusted', { decision: 'decline' }, $('decline'));
 $('approve').onclick = () => act('POST', '/trusted', { decision: 'approve' }, $('approve'));
+$('second-act').onclick = () => act('POST', '/second-act', undefined, $('second-act'));
 $('reset').onclick = () => { if (confirm('Сбросить демо? Все текущие сессии закончатся.')) act('POST', '/reset', undefined, $('reset')); };
 $('lang').onchange = (e) => act('POST', '/settings', { lang: e.target.value });
 $('copy-join').onclick = async () => {
@@ -141,6 +146,7 @@ function render() {
   const t = p?.transfer;
   $('join-url').textContent = joinUrl(state);
   $('open-screen').href = `index.html${location.search}`;
+  $('open-health').href = `health.html${location.search}`;
   $('lang').value = state.lang;
 
   $('call').disabled = !p;
@@ -149,12 +155,20 @@ function render() {
   const pending = t?.trusted_request?.status === 'pending';
   $('decline').disabled = !pending;
   $('approve').disabled = !pending;
+  const flagged = !!p?.ledger.flagged;
+  const inBlock = !!p?.ledger.flags.some((f) => f.status === 'done');
+  const act2 = p?.second_act;
+  $('second-act').disabled = !flagged || !!act2;
+  $('second-act').textContent = act2 ? `Акт 2 показан: риск ${act2.risk.score}` : 'Акт 2: Банк Б переводит на тот же счёт';
   $('reset').disabled = state.sessions.length === 0;
   $('hint').textContent = !p ? 'Ждём, пока доброволец войдёт по QR-коду с экрана сцены.'
     : !p.on_call ? 'Включите «идёт звонок» до того, как доброволец нажмёт «Продолжить».'
       : !t ? 'Доброволец заполняет перевод.'
         : pending ? 'Запрос доверенному лицу ждёт ответа — отклоните здесь или с телефона ведущего.'
-          : STATUS_LABEL[t.status] || t.status;
+          : act2 ? 'Второй акт на экране сцены. Дальше — «Сбросить демо».'
+            : flagged && !inBlock ? 'Счёт помечен, отметка записывается в реестр — второй акт через пару секунд.'
+              : flagged ? 'Счёт мошенника в реестре. Можно показать второй акт.'
+                : STATUS_LABEL[t.status] || t.status;
 
   const rows = !p ? [['Сессия', '—']] : [
     ['Сессия', `№ ${p.id}`],
@@ -166,6 +180,7 @@ function render() {
     ['Помощник', t ? `${(t.assistant_messages || []).length} реплик` : '—'],
     ['Данияр', t?.trusted_request ? TRUSTED_LABEL[t.trusted_request.status] : '—'],
     ['Реестр', `записей: ${p.ledger.records.length}${p.ledger.flagged ? ', счёт помечен' : ''}`],
+    ['Акт 2', act2 ? `${act2.sender.name}, ${act2.sender.bank}: риск ${act2.risk.score}${act2.from_ledger ? ', отметка из реестра' : ''}` : '—'],
   ];
   $('summary').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
 

@@ -184,3 +184,142 @@ def test_events_are_broadcast(stage, settings, ledger, django_capture_on_commit_
     assert states and states[-1]["pinned"]["transfer"]["risk"]["level"] == "high"
     assert {"type": "changed"} in [m["payload"] for m in drain(layer, phone_ch)]
     layers.channel_layers.backends.clear()
+
+
+# --------------------------------------------------------------------------- зал у QR, второй акт, готовность
+class CountingLLM:
+    """Провайдер, который только считает обращения (ответ не проходит проверку — причины остаются шаблонными)."""
+    name = "anthropic"
+
+    def __init__(self):
+        self.calls = 0
+
+    def generate(self, system, messages, **kwargs):
+        self.calls += 1
+        return "{}"
+
+
+@pytest.fixture
+def llm():
+    from assistant import providers
+
+    fake = CountingLLM()
+    providers.set_provider_override(fake)
+    yield fake
+    providers.set_provider_override(None)
+
+
+def test_llm_only_for_session_on_screen(stage, operator, ledger, llm):
+    api1, s1 = join(stage, "volunteer")
+    api2, s2 = join(stage, "spectator")
+    call = {"on_call": True, "screen_share": False, "session_seconds": 45}
+
+    t2 = check(api2, s2["recipient"], call).json()             # зритель: сессия не на экране
+    assert t2["risk"]["level"] == "high" and len(t2["risk"]["reasons"]) == 3
+    r = api2.post("/api/assistant/message", {"transfer_id": t2["transfer_id"]}, format="json").json()
+    assert r["provider"] == "static" and r["reply"]["text"]
+    assert llm.calls == 0
+
+    t1 = check(api1, s1["recipient"], call).json()             # доброволец: сессия на экране
+    api1.post("/api/assistant/message", {"transfer_id": t1["transfer_id"]}, format="json")
+    assert llm.calls == 2                                       # причины и первая реплика помощника
+
+    # ведущий переключил экран на зрителя — теперь LLM у него
+    operator.post(f"/api/stage/{stage.code}/pin", {"session_id": s2["session_id"]}, format="json")
+    api2.post("/api/assistant/message", {"transfer_id": t2["transfer_id"], "text": "Мне позвонили из банка"}, format="json")
+    assert llm.calls == 3
+
+
+def test_llm_for_everyone_when_policy_is_off(stage, ledger, llm, settings):
+    settings.STAGE_LLM_PINNED_ONLY = False
+    join(stage, "a")
+    api2, s2 = join(stage, "b")
+    check(api2, s2["recipient"], {"on_call": True, "screen_share": False, "session_seconds": 45})
+    assert llm.calls == 1
+
+
+def test_full_stage_ends_oldest_session_not_on_screen(stage, ledger, monkeypatch):
+    monkeypatch.setattr(services, "MAX_SESSIONS_PER_STAGE", 3)
+    apis = [join(stage, f"phone-{i}") for i in range(3)]
+    first, second = apis[0][1]["session_id"], apis[1][1]["session_id"]
+    _, extra = join(stage, "volunteer")                         # четвёртый вход: отказа нет
+    ids = set(DemoSession.objects.filter(stage=stage).values_list("id", flat=True))
+    assert len(ids) == 3 and extra["session_id"] in ids
+    assert first in ids                                         # сессия на экране не трогается
+    assert second not in ids                                    # завершена самая старая из остальных
+    assert apis[1][0].get("/api/demo/session").status_code == 401
+    assert apis[0][0].get("/api/demo/session").status_code == 200
+
+
+def test_second_act_bank_b_sees_flag_from_ledger(stage, operator, ledger):
+    api, body = join(stage)
+    operator.post(f"/api/stage/{stage.code}/call", {"on_call": True}, format="json")
+    r = operator.post(f"/api/stage/{stage.code}/second-act")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "not_flagged"   # первого акта ещё не было
+
+    check(api, body["recipient"])
+    assert operator.post(f"/api/stage/{stage.code}/second-act").status_code == 409
+    operator.post(f"/api/stage/{stage.code}/trusted", {"decision": "decline"}, format="json")
+
+    r = operator.post(f"/api/stage/{stage.code}/second-act")
+    assert r.status_code == 200, r.content
+    act = r.json()["pinned"]["second_act"]
+    assert act["sender"] == {"name": "Айдос Нурланов", "bank": "Банк Б"}
+    assert act["risk"]["score"] >= 85 and act["risk"]["level"] == "high"
+    assert act["from_ledger"] is True and "LEDGER_FLAG" in [x["code"] for x in act["risk"]["reasons"]]
+    assert act["flagged_by"] == ["Банк А"]
+    # Банк Б прочитал отметку из реестра и записал туда своё предупреждение
+    assert ("get_flags", "B", hashing.account_hash(body["recipient"])) in ledger.calls
+    assert any(c[0] == "warning" and c[1] == "B" for c in ledger.calls)
+    # первый акт на экране остался прежним, деньги Айдоса на месте
+    assert r.json()["pinned"]["transfer"]["status"] == "declined"
+    assert Account.objects.get(number="KZ55SBB0000000000034").balance > 0
+
+    again = operator.post(f"/api/stage/{stage.code}/second-act")  # повторное нажатие — тот же перевод
+    assert again.status_code == 200
+    assert Transfer.objects.filter(recipient_account__number=body["recipient"],
+                                   sender_account__number="KZ55SBB0000000000034").count() == 1
+
+    operator.post(f"/api/stage/{stage.code}/reset")              # сброс убирает и перевод второго акта
+    assert not Transfer.objects.filter(sender_account__number="KZ55SBB0000000000034",
+                                       status__in=["cooldown", "warned"]).exists()
+
+
+def test_second_act_waits_for_flag_in_block(stage, operator, ledger):
+    from ledgerclient.models import LedgerOutbox
+
+    api, body = join(stage)
+    operator.post(f"/api/stage/{stage.code}/call", {"on_call": True}, format="json")
+    check(api, body["recipient"])
+    operator.post(f"/api/stage/{stage.code}/trusted", {"decision": "decline"}, format="json")
+    LedgerOutbox.objects.filter(kind="flag_account").update(status="pending")   # отметка ещё не в блоке
+    r = operator.post(f"/api/stage/{stage.code}/second-act")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "flag_pending"
+
+
+def test_health_report(stage, operator, ledger, settings):
+    assert APIClient().get("/api/stage/health").status_code == 403
+    settings.LLM_API_KEY, settings.LLM_DAILY_LIMIT = "k", 200
+    body = operator.get("/api/stage/health").json()
+    checks = {c["id"]: c for c in body["checks"]}
+    assert set(checks) == {"backend", "seed", "redis", "ledger", "llm", "stage"}
+    assert checks["seed"]["status"] == "ok" and checks["ledger"]["status"] == "ok"
+    assert checks["llm"]["status"] == "ok" and checks["llm"]["left"] == 200
+    assert body["status"] in ("ok", "warn")                     # без Redis в тестах — предупреждение, не отказ
+
+    ledger.down = True                                          # реестр лежит — показывать нельзя
+    body = operator.get("/api/stage/health").json()
+    assert body["status"] == "fail"
+    assert {c["id"]: c["status"] for c in body["checks"]}["ledger"] == "fail"
+
+
+def test_health_llm_limit_exhausted(stage, operator, ledger, settings):
+    from assistant.models import LLMUsage
+    from django.utils import timezone
+
+    settings.LLM_API_KEY, settings.LLM_DAILY_LIMIT = "k", 5
+    LLMUsage.objects.create(day=timezone.localdate(), calls=5)
+    checks = {c["id"]: c for c in operator.get("/api/stage/health").json()["checks"]}
+    assert checks["llm"]["status"] == "fail" and checks["llm"]["left"] == 0
+    probe = operator.post("/api/stage/health/llm").json()       # проба честно сообщает, что лимит исчерпан
+    assert probe["status"] == "fail"

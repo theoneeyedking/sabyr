@@ -4,6 +4,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from sabyr.api import lang_of, parse
+from stage import services as stage_services
 
 from . import services
 
@@ -36,4 +37,5 @@ _Message = inline_serializer("AssistantChatMessage", {
 @api_view(["POST"])
 def message(request):
     data = parse(_MessageIn, request.data)
-    return Response(services.post_message(request.user, data["transfer_id"], data.get("text"), lang_of(request)))
+    with stage_services.llm_policy(request.user):   # живое демо: LLM — только сессии на экране сцены
+        return Response(services.post_message(request.user, data["transfer_id"], data.get("text"), lang_of(request)))

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — готовность стенда</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="stage.css">
+</head>
+<body class="control">
+<main>
+  <div class="row" style="justify-content:space-between">
+    <h1>Готовность стенда</h1>
+    <span class="row note"><span class="dot" id="dot"></span><span id="verdict">проверяем…</span></span>
+  </div>
+  <div class="err" id="err"></div>
+  <section class="card">
+    <ul class="checks" id="checks"><li class="note">Проверяем…</li></ul>
+    <div class="note" id="checked-at"></div>
+  </section>
+  <section class="card">
+    <strong>Проба LLM настоящим запросом</strong>
+    <div class="note">Проверка выше к LLM не обращается: она видит только настройки и остаток суточного лимита.
+      Проба делает один короткий запрос и расходует лимит ключа — нажимайте один раз перед выходом на сцену.</div>
+    <div class="row">
+      <button class="btn soft" id="probe">Проверить LLM одним запросом</button>
+      <span id="probe-result"></span>
+    </div>
+  </section>
+  <div class="row">
+    <button class="btn" id="again">Проверить ещё раз</button>
+    <a class="btn soft" id="to-control">Пульт</a>
+  </div>
+</main>
+
+<script type="module">
+import { API, WS, api, esc, stageKey } from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+const key = stageKey();
+const MARK = { ok: '✓', warn: '!', fail: '✗' };
+const VERDICT = { ok: 'можно показывать', warn: 'можно показывать с оговорками', fail: 'показывать нельзя' };
+$('to-control').href = `control.html${location.search}`;
+
+/** WebSocket проверяется из браузера: backend о процессе ws не знает. Ключ — первым сообщением, как на пульте. */
+function checkSocket(code) {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    let done = false;
+    const finish = (status, detail) => { if (!done) { done = true; resolve({ id: 'ws', title: 'WebSocket (мгновенные события)', status, detail }); } };
+    let ws;
+    try { ws = new WebSocket(`${WS}/ws/stage/${encodeURIComponent(code)}`); } catch { finish('warn', 'Не удалось открыть соединение — пульт и телефоны перейдут на опрос'); return; }
+    ws.onopen = () => ws.send(JSON.stringify({ auth: key }));
+    ws.onmessage = () => { finish('ok', `Состояние сцены пришло за ${Math.round(performance.now() - started)} мс`); ws.close(); };
+    ws.onerror = () => finish('warn', 'Соединение не установлено — пульт и телефоны перейдут на опрос раз в 2–3 с');
+    ws.onclose = () => finish('warn', 'Соединение закрыто сервером — пульт и телефоны перейдут на опрос раз в 2–3 с');
+    setTimeout(() => { finish('warn', 'Нет ответа за 5 с — пульт и телефоны перейдут на опрос'); try { ws.close(); } catch { /* уже закрыт */ } }, 5000);
+  });
+}
+
+async function run() {
+  $('err').textContent = '';
+  if (!key) { $('err').textContent = 'Нет ключа ведущего — откройте страницу с пульта.'; return; }
+  try {
+    const [report, stage] = await Promise.all([api(key, 'GET', '/api/stage/health'), api(key, 'GET', '/api/stage/current')]);
+    const checks = [...report.checks, await checkSocket(stage.code)];
+    const worst = checks.some((c) => c.status === 'fail') ? 'fail' : checks.some((c) => c.status === 'warn') ? 'warn' : 'ok';
+    $('checks').innerHTML = checks.map((c) => `<li class="${c.status}"><b>${MARK[c.status]}</b><span><strong>${esc(c.title)}</strong>`
+      + `<br><span class="note">${esc(c.detail)}</span></span></li>`).join('');
+    $('dot').className = `dot ${worst === 'ok' ? 'on' : ''}`;
+    $('verdict').textContent = VERDICT[worst];
+    $('checked-at').textContent = `Проверено в ${new Date(report.checked_at).toLocaleTimeString('ru-RU')} · сервер ${API.replace(/^https?:\/\//, '')}`;
+  } catch (e) {
+    $('err').textContent = e.message;
+    $('verdict').textContent = 'сервер не отвечает';
+  }
+}
+
+$('again').onclick = run;
+$('probe').onclick = async () => {
+  $('probe').disabled = true;
+  $('probe-result').textContent = 'ждём ответа…';
+  try {
+    const r = await api(key, 'POST', '/api/stage/health/llm');
+    const left = r.left == null ? '' : ` · осталось запросов сегодня: ${r.left}`;
+    $('probe-result').textContent = `${MARK[r.status]} ${r.detail}${left}`;
+  } catch (e) { $('probe-result').textContent = `✗ ${e.message}`; }
+  $('probe').disabled = false;
+  run();
+};
+run();
+</script>
+</body>
+</html>

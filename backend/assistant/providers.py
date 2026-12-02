@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import requests
 from django.conf import settings
@@ -154,7 +156,25 @@ def _spend_daily_quota() -> None:
         raise LLMUnavailable("суточный лимит запросов к LLM исчерпан")
 
 
+_blocked: ContextVar[str] = ContextVar("llm_blocked", default="")
+
+
+@contextmanager
+def llm_blocked(reason: str):
+    """Внутри блока запросы к LLM не уходят: причины остаются шаблонными, помощник отвечает заготовками.
+
+    Нужно живому демо: по QR может зайти весь зал, а лимит ключа — один на всех.
+    """
+    token = _blocked.set(reason)
+    try:
+        yield
+    finally:
+        _blocked.reset(token)
+
+
 def get_provider() -> LLMProvider:
+    if _blocked.get():
+        raise LLMUnavailable(_blocked.get())
     if _override is not None:
         return _override
     try:

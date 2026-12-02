@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -26,6 +26,9 @@ demo-start: .env ledger-start ## Поднять стенд после перез
 
 demo-check: ## Сценарий демо по HTTP против запущенного стенда
 	$(PY) scripts/demo_check.py
+
+preflight: ## Готовность стенда к показу (backend, данные, Redis, WebSocket, реестр, лимит LLM)
+	python3 scripts/preflight.py
 
 up: .env ## Только БД и backend (без реестра)
 	$(COMPOSE) up -d --build

@@ -13,6 +13,7 @@ from bank.views import client_json
 from intervention.services import InterventionError
 from sabyr.api import parse
 
+from . import health as health_checks
 from . import services
 from .models import Stage
 
@@ -153,3 +154,38 @@ def reset(request, code):
     stage = _operator_stage(request, code)
     removed = services.reset(stage)
     return Response({"removed": removed, **services.stage_state(stage)})
+
+
+@extend_schema(summary="Второй акт: клиент другого банка переводит на тот же счёт мошенника", tags=TAG, auth=[],
+               request=None, responses={200: OpenApiTypes.OBJECT, 409: OpenApiTypes.OBJECT},
+               description="Клиент Банка Б проверяет перевод на счёт мошенника выбранной сессии. Его банк этот счёт "
+                           "не видел — отметка приходит из межбанковского реестра. 409 `not_flagged` — первый акт ещё "
+                           "не закончился отметкой счёта, `flag_pending` — отметка ещё не попала в блок.")
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def second_act(request, code):
+    stage = _operator_stage(request, code)
+    services.second_act(stage)
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Готовность стенда к показу", tags=TAG, auth=[], responses={200: OpenApiTypes.OBJECT},
+               description="Backend, демо-данные, Redis, реестр Fabric, настройки и остаток лимита LLM. "
+                           "Запросов к LLM не делает.")
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def health(request):
+    _operator_stage(request)
+    return Response(health_checks.report())
+
+
+@extend_schema(summary="Проба LLM одним настоящим запросом (расходует лимит ключа)", tags=TAG, auth=[], request=None,
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def health_llm(request):
+    _operator_stage(request)
+    return Response(health_checks.probe_llm())

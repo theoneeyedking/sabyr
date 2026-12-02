@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import logging
 import secrets
+from contextlib import nullcontext
 from datetime import timedelta
+from decimal import Decimal
 
 from asgiref.sync import async_to_sync
 from django.conf import settings
@@ -11,10 +13,12 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from bank.demo import DANIYAR_ACCOUNT, DROP_ACCOUNT, DROP_AGE_DAYS, GULNARA_ACCOUNT
-from bank.models import Account, Client, Loan, Transfer
-from intervention.services import InterventionError, present_transfer, trusted_respond
+from assistant.providers import llm_blocked
+from bank.demo import AIDOS_ACCOUNT, DANIYAR_ACCOUNT, DROP_ACCOUNT, DROP_AGE_DAYS, GULNARA_ACCOUNT
+from bank.models import Account, Bank, Client, Loan, Transfer
+from intervention.services import InterventionError, check_transfer, present_transfer, trusted_respond
 from ledgerclient import hashing
+from ledgerclient.client import get_ledger
 from ledgerclient.models import KnownFlag, LedgerOutbox, WarningEvidence
 from risk.models import RecipientPassport
 from sabyr_ml import features as F
@@ -24,7 +28,12 @@ from .models import DemoSession, Stage
 
 log = logging.getLogger(__name__)
 
+# Сколько сессий живёт одновременно. Сверх предела самая старая сессия не с экрана завершается:
+# по QR с проектора может зайти весь зал, и добровольцу отказывать нельзя.
 MAX_SESSIONS_PER_STAGE = 30
+# Второй акт: клиент другого банка переводит на тот же счёт мошенника
+SECOND_ACT_AMOUNT = Decimal("60000")
+SECOND_ACT_SIGNALS = {"on_call": False, "screen_share": False, "session_seconds": 80}
 
 
 # --------------------------------------------------------------------------- копии героев
@@ -130,11 +139,25 @@ def join(stage_code: str, device_id: str = "") -> DemoSession:
         existing = stage.sessions.filter(device_id=device_id).order_by("-id").first()
         if existing:
             return existing   # тот же телефон перезагрузил страницу — продолжаем его сессию
-    if stage.sessions.count() >= MAX_SESSIONS_PER_STAGE:
-        raise InterventionError("stage_full", "Слишком много демо-сессий — попросите сбросить демо", status=429)
-    session = create_session(stage, device_id)
-    transaction.on_commit(lambda: broadcast_stage(stage.id))
+    with transaction.atomic():
+        _make_room(stage)
+        session = create_session(stage, device_id)
+        transaction.on_commit(lambda: broadcast_stage(stage.id))
     return session
+
+
+def _make_room(stage: Stage) -> None:
+    """Освобождает место для нового входа: завершает самые старые сессии, кроме той, что на экране."""
+    extra = stage.sessions.count() - MAX_SESSIONS_PER_STAGE + 1
+    if extra <= 0:
+        return
+    victims = list(stage.sessions.exclude(id=stage.pinned_id).select_related("scam_account").order_by("id")[:extra])
+    if len(victims) < extra:
+        raise InterventionError("stage_full", "Слишком много демо-сессий — попросите сбросить демо", status=429)
+    ids = [v.id for v in victims]
+    for v in victims:
+        _delete_session_data(v)
+    transaction.on_commit(lambda: [send_session(i, {"type": "ended"}) for i in ids])
 
 
 def _delete_session_data(session: DemoSession) -> None:
@@ -185,6 +208,20 @@ def apply_session_signals(client: Client, signals: dict) -> dict:
     return signals
 
 
+def llm_policy(client: Client):
+    """Контекст запроса клиента: в живом демо к LLM обращается только сессия, выбранная на пульте.
+
+    Остальные вошедшие по QR получают шаблонные причины и заготовленные ответы помощника — тот же путь, что
+    при недоступной LLM. Иначе зал израсходует лимит ключа раньше, чем дойдёт очередь до добровольца.
+    """
+    if not settings.STAGE_LLM_PINNED_ONLY:
+        return nullcontext()
+    session = DemoSession.objects.filter(client=client).select_related("stage").first() if client else None
+    if session is None or session.stage.pinned_id == session.id:
+        return nullcontext()
+    return llm_blocked("демо-сессия не выбрана на пульте — LLM оставлена сессии на экране сцены")
+
+
 def latest_transfer(session: DemoSession) -> Transfer | None:
     return (Transfer.objects.select_related("sender_account", "recipient_account__bank", "recipient_account__owner")
             .filter(sender_account__owner=session.client_id).order_by("-created_at").first())
@@ -209,6 +246,64 @@ def _ledger_view(session: DemoSession, transfer: Transfer | None) -> dict:
     return {"records": records, "account_hash": acc_hash, "flagged": known or bool(flags), "flags": flags}
 
 
+def _flag_rows(session: DemoSession):
+    acc_hash = hashing.account_hash(session.scam_account.number)
+    return LedgerOutbox.objects.filter(kind="flag_account", payload__account_hash=acc_hash).order_by("id")
+
+
+def second_act_transfer(session: DemoSession) -> Transfer | None:
+    """Перевод второго акта: на счёт мошенника этой сессии от клиента другого банка."""
+    return (Transfer.objects.select_related("sender_account__owner", "sender_account__bank",
+                                            "recipient_account__bank", "recipient_account__owner")
+            .filter(recipient_account=session.scam_account_id)
+            .exclude(sender_account__bank_id=session.scam_account.bank_id).order_by("-created_at").first())
+
+
+def _second_act_view(session: DemoSession, lang: str) -> dict | None:
+    t = second_act_transfer(session)
+    if t is None:
+        return None
+    data = present_transfer(t, lang)
+    acc_hash = hashing.account_hash(session.scam_account.number)
+    # в локальной копии отметок банк записан кодом («A») или MSP («Org1MSP») — смотря откуда пришла отметка
+    names = {}
+    for bank_id, msp, name in Bank.objects.values_list("code", "msp_id", "name"):
+        names[bank_id], names[msp] = name, name
+    flagged_by = sorted({names.get(f.bank_id_code, f.bank_id_code)
+                         for f in KnownFlag.objects.filter(account_hash=acc_hash)})
+    return {
+        "sender": {"name": t.sender_account.owner.full_name, "bank": t.sender_account.bank.name},
+        "amount": data["amount"], "status": data["status"], "risk": data["risk"],
+        "from_ledger": "LEDGER_FLAG" in [r["code"] for r in t.reasons],
+        "flagged_by": flagged_by,
+    }
+
+
+def second_act(stage: Stage) -> Transfer:
+    """Второй акт с пульта: клиент Банка Б переводит на счёт мошенника выбранной сессии.
+
+    Его банк этот счёт раньше не видел — отметка приходит из межбанковского реестра. Перевод только проверяется
+    (деньги не уходят). Повторное нажатие возвращает тот же перевод.
+    """
+    session = pinned_session(stage)
+    existing = second_act_transfer(session)
+    if existing is not None:
+        return existing
+    sender = Account.objects.select_related("owner").filter(number=AIDOS_ACCOUNT).first()
+    if sender is None:
+        raise InterventionError("demo_not_seeded", "Демо-данные не загружены (manage.py seed_demo)", status=503)
+    rows = list(_flag_rows(session))
+    if not rows:
+        raise InterventionError("not_flagged", "Счёт ещё не помечен: сначала отказ доверенного лица или "
+                                               "«Сообщить о мошенничестве» в первом акте", status=409)
+    if get_ledger() is not None and not any(r.status == LedgerOutbox.Status.DONE for r in rows):
+        # показываем настоящее чтение из реестра, а не локальную копию: ждём, пока отметка попадёт в блок
+        raise InterventionError("flag_pending", "Отметка ещё записывается в реестр — повторите через пару секунд",
+                                status=409)
+    transfer, _ = check_transfer(sender.owner, session.scam_account.number, SECOND_ACT_AMOUNT, dict(SECOND_ACT_SIGNALS))
+    return transfer
+
+
 def session_snapshot(session: DemoSession, lang: str) -> dict:
     t = latest_transfer(session)
     data = present_transfer(t, lang) if t else None
@@ -225,6 +320,7 @@ def session_snapshot(session: DemoSession, lang: str) -> dict:
         "scam_account": session.scam_account.number,
         "transfer": data,
         "ledger": _ledger_view(session, t),
+        "second_act": _second_act_view(session, lang),
     }
 
 

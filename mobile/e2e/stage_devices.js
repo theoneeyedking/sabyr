@@ -10,7 +10,8 @@
 //
 // Переменные: STAGE_URL (адрес сервера), STAGE_KEY (ключ ведущего), STAGE_SHOTS (каталог скриншотов,
 // по умолчанию ../docs/screenshots/stage), STAGE_ONLY (имя устройства — прогнать одно).
-// Сервер должен работать без ключа LLM или с запасом лимита: один прогон — до 2 запросов на устройство.
+// Сервер должен работать без ключа LLM или с запасом лимита: один прогон — до 3 запросов на устройство.
+// Второй акт требует реестра: отметка должна попасть в блок. На стенде без Fabric — STAGE_NO_LEDGER=1 (шаг пропускается).
 const fs = require('fs');
 const path = require('path');
 const { chromium, webkit, devices } = require('playwright');
@@ -45,6 +46,18 @@ async function op(method, p, body) {
   const d = await r.json().catch(() => null);
   if (!r.ok) throw new Error(`${method} ${p} → ${r.status} ${JSON.stringify(d)}`);
   return d;
+}
+
+/** Второй акт с пульта: ждём, пока отметка счёта попадёт в блок реестра (до 30 с). */
+async function secondAct(code) {
+  const t0 = Date.now();
+  for (;;) {
+    const r = await fetch(`${BASE}/api/stage/${code}/second-act`, { method: 'POST', headers: { 'X-Stage-Key': KEY } });
+    const d = await r.json().catch(() => null);
+    if (r.ok) return { act: d.pinned.second_act, ms: Date.now() - t0 };
+    if (r.status !== 409 || Date.now() - t0 > 30000) throw new Error(`второй акт: ${r.status} ${JSON.stringify(d && d.error)}`);
+    await new Promise((res) => setTimeout(res, 500));
+  }
 }
 
 const tid = (id) => `[data-testid="${id}"]`;
@@ -155,6 +168,15 @@ async function run(device, results) {
     await check('итог');
     await shot('4-declined');
 
+    if (process.env.STAGE_NO_LEDGER) {
+      step('второй акт пропущен', 'STAGE_NO_LEDGER: стенд без реестра');
+    } else {
+      const { act, ms } = await secondAct(st.code);
+      r.secondActMs = ms;
+      if (!act || !act.from_ledger || act.risk.score < 85) throw new Error(`второй акт: отметка из реестра не сработала ${JSON.stringify(act && act.risk.score)}`);
+      step('второй акт: Банк Б увидел отметку из реестра', `риск ${act.risk.score}, отметил ${act.flagged_by.join(', ')}, ${ms} мс от отказа`);
+    }
+
     t0 = Date.now();
     await op('POST', `/api/stage/${st.code}/reset`);
     await page.waitForSelector(tid('stage-message'), { timeout: 15000 });
@@ -201,6 +223,30 @@ async function stageScreens() {
     await page.screenshot({ path: path.join(SHOTS, `${file}.png`) });
     await ctx.close();
   }
+  if (!process.env.STAGE_NO_LEDGER) {
+    // второй акт: экран сцены и пульт после отказа доверенного лица
+    await op('POST', `/api/stage/${st.code}/trusted`, { decision: 'decline' });
+    await secondAct(st.code);
+    for (const [file, url, viewport] of [
+      ['screen-act2', '/stage/', { width: 1920, height: 1080 }],
+      ['control-act2', '/stage/control.html', { width: 1280, height: 1000 }],
+    ]) {
+      const ctx = await browser.newContext({ viewport });
+      const page = await ctx.newPage();
+      await page.goto(`${BASE}${url}#key=${encodeURIComponent(KEY)}`);
+      await page.waitForTimeout(2500);
+      await page.screenshot({ path: path.join(SHOTS, `${file}.png`) });
+      await ctx.close();
+    }
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}/stage/health.html#key=${encodeURIComponent(KEY)}`);
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: path.join(SHOTS, 'health.png') });
+    await ctx.close();
+  }
   await op('POST', `/api/stage/${st.code}/reset`);
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const idle = await ctx.newPage();
@@ -217,7 +263,7 @@ async function stageScreens() {
     console.log(`\n${d.name} (${d.engine.name()})`);
     await run(d, results);
   }
-  if (!process.env.STAGE_ONLY) await stageScreens();
+  if (!process.env.STAGE_ONLY || process.env.STAGE_SCREENS) await stageScreens();
   fs.writeFileSync(path.join(SHOTS, 'results.json'), JSON.stringify(results, null, 2));
   const failed = results.filter((r) => r.errors.length || r.overflow.length);
   console.log(`\nИтог: ${results.length - failed.length} из ${results.length} устройств без ошибок`);

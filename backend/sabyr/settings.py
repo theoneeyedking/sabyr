@@ -117,6 +117,10 @@ OWN_LLM_MODEL = os.environ.get("OWN_LLM_MODEL", "sabyr-assistant")
 # --- Живое демо на сцене ---
 # Ключ ведущего для пульта и экрана сцены; пусто — сцена выключена (эндпоинты отвечают 403).
 STAGE_KEY = os.environ.get("STAGE_KEY", "")
+# 1 — к LLM обращается только сессия, выбранная на пульте (она же на экране сцены); остальные вошедшие по QR
+# получают шаблонные причины и заготовленные ответы помощника. Так зал не расходует лимит ключа и не занимает
+# потоки backend ожиданием LLM. 0 — LLM для всех сессий.
+STAGE_LLM_PINNED_ONLY = env_bool("STAGE_LLM_PINNED_ONLY", True)
 # События пульту и телефонам идут через Redis: HTTP (gunicorn) и WebSocket (процесс ws) — разные процессы.
 # Без REDIS_URL рассылки нет, телефон и пульт обновляются опросом.
 ASGI_APPLICATION = "sabyr.asgi.application"

@@ -328,6 +328,37 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/{code}/second-act:
+    post:
+      operationId: stage_second_act_create
+      description: Клиент Банка Б проверяет перевод на счёт мошенника выбранной сессии.
+        Его банк этот счёт не видел — отметка приходит из межбанковского реестра.
+        409 `not_flagged` — первый акт ещё не закончился отметкой счёта, `flag_pending`
+        — отметка ещё не попала в блок.
+      summary: 'Второй акт: клиент другого банка переводит на тот же счёт мошенника'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}/settings:
     post:
       operationId: stage_settings_create
@@ -416,6 +447,36 @@ paths:
     get:
       operationId: stage_current_retrieve
       summary: Текущая сцена (создаётся при первом обращении)
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/health:
+    get:
+      operationId: stage_health_retrieve
+      description: Backend, демо-данные, Redis, реестр Fabric, настройки и остаток
+        лимита LLM. Запросов к LLM не делает.
+      summary: Готовность стенда к показу
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/health/llm:
+    post:
+      operationId: stage_health_llm_create
+      summary: Проба LLM одним настоящим запросом (расходует лимит ключа)
       tags:
       - stage
       responses:

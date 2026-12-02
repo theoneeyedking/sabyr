@@ -29,8 +29,9 @@ def check(request):
     s.is_valid(raise_exception=True)
     signals = dict(s.validated_data.get("signals") or {})
     signals = stage_services.apply_session_signals(request.user, signals)   # «звонок» с пульта живого демо
-    transfer, ledger_info = services.check_transfer(
-        request.user, s.validated_data["recipient_account"], s.validated_data["amount"], signals)
+    with stage_services.llm_policy(request.user):   # живое демо: LLM — только сессии на экране сцены
+        transfer, ledger_info = services.check_transfer(
+            request.user, s.validated_data["recipient_account"], s.validated_data["amount"], signals)
     return Response(services.present_transfer(transfer, lang_of(request), ledger_info))
 
 
