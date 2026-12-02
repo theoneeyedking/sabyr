@@ -48,6 +48,8 @@
           <a class="btn soft" id="open-health" target="_blank" rel="noopener">Готовность стенда</a>
         </div>
         <code id="join-url"></code>
+        <div class="err hidden" id="local-warning">QR ведёт на localhost — телефоны в зале его не откроют. Откройте пульт и
+          экран сцены по адресу, доступному с телефонов (домен, туннель, адрес в сети Wi-Fi), или задайте STAGE_PUBLIC_URL.</div>
         <div class="row">
           <label for="lang">Язык новых сессий</label>
           <select id="lang"><option value="ru">Русский</option><option value="kz">Қазақша</option></select>
@@ -77,7 +79,7 @@
 
 <script type="module">
 import {
-  LEVEL_LABEL, STATUS_LABEL, TRUSTED_LABEL, api, esc, forgetKey, joinUrl, money, qrSvg, rememberKey, stageKey, subscribe,
+  LEVEL_LABEL, STATUS_LABEL, TRUSTED_LABEL, api, appBase, esc, forgetKey, joinUrl, joinUrlIsLocal, money, qrSvg, rememberKey, stageKey, subscribe,
 } from './stage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -131,7 +133,7 @@ $('copy-join').onclick = async () => {
 };
 $('show-trusted-qr').onclick = () => {
   const box = $('trusted-qr');
-  const url = `${location.origin}/demo/${state.code}/trusted#key=${encodeURIComponent(key)}`;
+  const url = `${appBase(state)}/demo/${state.code}/trusted#key=${encodeURIComponent(key)}`;
   box.innerHTML = qrSvg(url);
   box.classList.toggle('hidden');
 };
@@ -145,6 +147,7 @@ function render() {
   const p = state.pinned;
   const t = p?.transfer;
   $('join-url').textContent = joinUrl(state);
+  $('local-warning').classList.toggle('hidden', !joinUrlIsLocal(state));
   $('open-screen').href = `index.html${location.search}`;
   $('open-health').href = `health.html${location.search}`;
   $('lang').value = state.lang;

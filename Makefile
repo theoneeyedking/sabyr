@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load tunnel tunnel-stop
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -29,6 +29,17 @@ demo-check: ## Сценарий демо по HTTP против запущенн
 
 preflight: ## Готовность стенда к показу (backend, данные, Redis, WebSocket, реестр, лимит LLM)
 	python3 scripts/preflight.py
+
+stage-load: ## Нагрузочный прогон живого демо: 30 зрителей одновременно с добровольцем (2 запроса к LLM)
+	python3 scripts/stage_load.py
+
+PROD_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.prod.yml
+tunnel: ## Временный публичный адрес для телефонов (Cloudflare Quick Tunnel). Открывает стенд в интернет!
+	$(PROD_COMPOSE) --profile tunnel up -d tunnel
+	@python3 scripts/tunnel_url.py
+
+tunnel-stop: ## Закрыть временный публичный адрес
+	$(PROD_COMPOSE) --profile tunnel stop tunnel
 
 up: .env ## Только БД и backend (без реестра)
 	$(COMPOSE) up -d --build

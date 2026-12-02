@@ -14,5 +14,6 @@ RUN pip install --no-cache-dir --no-deps -e /app/ml
 COPY backend /app/backend
 WORKDIR /app/backend
 EXPOSE 8000
-# Потоки: запрос к LLM занимает поток до 12 с, а на живом демо по QR заходит много телефонов сразу
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn sabyr.wsgi -b 0.0.0.0:8000 --workers 2 --threads ${GUNICORN_THREADS:-16} --timeout 120"]
+# Потоки: запрос к LLM занимает поток до 12 с, а на живом демо по QR заходит много телефонов сразу.
+# Процессы: оценка риска нагружает процессор, 4 процесса держат одновременный вход зала.
+CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn sabyr.wsgi -b 0.0.0.0:8000 --workers ${GUNICORN_WORKERS:-4} --threads ${GUNICORN_THREADS:-16} --timeout 120"]

@@ -121,6 +121,9 @@ STAGE_KEY = os.environ.get("STAGE_KEY", "")
 # получают шаблонные причины и заготовленные ответы помощника. Так зал не расходует лимит ключа и не занимает
 # потоки backend ожиданием LLM. 0 — LLM для всех сессий.
 STAGE_LLM_PINNED_ONLY = env_bool("STAGE_LLM_PINNED_ONLY", True)
+# Адрес, по которому стенд открывают телефоны (его кодирует QR): https://demo.example.kz, адрес туннеля или
+# http://192.168.1.10:18080 в общей сети Wi-Fi. Пусто — адрес страницы, на которой открыт экран сцены.
+STAGE_PUBLIC_URL = os.environ.get("STAGE_PUBLIC_URL", "").rstrip("/")
 # События пульту и телефонам идут через Redis: HTTP (gunicorn) и WebSocket (процесс ws) — разные процессы.
 # Без REDIS_URL рассылки нет, телефон и пульт обновляются опросом.
 ASGI_APPLICATION = "sabyr.asgi.application"

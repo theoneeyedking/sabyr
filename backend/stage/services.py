@@ -341,6 +341,7 @@ def stage_state(stage: Stage) -> dict:
         "code": stage.code,
         "lang": stage.lang,
         "join_path": f"/demo/{stage.code}",
+        "public_url": settings.STAGE_PUBLIC_URL,
         "sessions": [{"id": s.id, "created_at": s.created_at.isoformat(), "on_call": s.on_call,
                       "pinned": s.id == stage.pinned_id} for s in sessions],
         "pinned": session_snapshot(pinned, stage.lang) if pinned else None,

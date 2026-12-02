@@ -33,6 +33,20 @@ def read_env() -> dict:
     return env
 
 
+def lan_addresses() -> list[str]:
+    """Адреса этой машины в локальной сети — по ним стенд открывают телефоны в общем Wi-Fi."""
+    found = set()
+    for target in ("10.255.255.255", "192.168.255.255", "172.31.255.255"):
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect((target, 1))   # пакеты не отправляются: только выбор интерфейса
+            found.add(s.getsockname()[0])
+            s.close()
+        except OSError:
+            pass
+    return sorted(a for a in found if not a.startswith("127."))
+
+
 def call(url: str, key: str, method: str = "GET", timeout: float = 30):
     req = urllib.request.Request(url, method=method, headers={"X-Stage-Key": key, "Accept": "application/json"},
                                  data=b"" if method == "POST" else None)
@@ -100,7 +114,15 @@ def main() -> int:
     worst = "fail" if any(c["status"] == "fail" for c in checks) else "warn" if any(c["status"] == "warn" for c in checks) else "ok"
     print("\n" + {"ok": "Можно показывать.", "warn": "Можно показывать, но прочитайте строки с «!».",
                   "fail": "Показывать нельзя: исправьте строки с «✗»."}[worst])
-    print(f"Экран сцены: {base}/stage/   пульт: {base}/stage/control.html   ссылка добровольца: {base}{stage['join_path']}")
+    public = stage.get("public_url") or base
+    print(f"Экран сцены: {base}/stage/   пульт: {base}/stage/control.html   ссылка добровольца: {public}{stage['join_path']}")
+    u = urlparse(public)
+    if u.hostname in ("localhost", "127.0.0.1"):
+        print("\n! QR на экране сцены ведёт на localhost — телефоны его не откроют. Откройте пульт и экран сцены")
+        print("  по адресу, доступному с телефонов, или задайте его в STAGE_PUBLIC_URL в .env:")
+        for ip in lan_addresses():
+            print(f"    в общей сети Wi-Fi:  http://{ip}:{u.port or 80}/stage/control.html")
+        print("    через интернет:      make tunnel  (временный адрес, открывает стенд наружу)")
     return 1 if worst == "fail" else 0
 
 

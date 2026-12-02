@@ -112,9 +112,24 @@ export function subscribe(key, onState, onLive, onError) {
   };
 }
 
-/** Ссылка для добровольца (её кодирует QR). */
+/**
+ * Ссылка для добровольца (её кодирует QR): ?app=… в адресе страницы, иначе STAGE_PUBLIC_URL сервера,
+ * иначе адрес самой страницы.
+ */
 export function joinUrl(state) {
-  return `${params.get('app') || location.origin}${state.join_path}`;
+  return `${appBase(state)}${state.join_path}`;
+}
+
+/** Адрес стенда для телефонов — основа всех ссылок в QR. */
+export function appBase(state) {
+  return (params.get('app') || state.public_url || location.origin).replace(/\/+$/, '');
+}
+
+/** QR ведёт на адрес этой же машины — телефон в зале его не откроет. */
+export function joinUrlIsLocal(state) {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(joinUrl(state)).hostname);
+  } catch { return true; }
 }
 
 /** QR в SVG (библиотека qrcode-generator, MIT, лежит рядом в lib/). */

@@ -19,6 +19,8 @@
   <div>
     <h1>Наведите камеру телефона на&nbsp;QR-код</h1>
     <div class="url" id="url"></div>
+    <div class="local-warning hidden" id="local-warning">Этот QR ведёт на localhost — телефоны его не откроют.
+      Откройте экран сцены по адресу, доступному из зала, или задайте STAGE_PUBLIC_URL.</div>
     <ol class="steps">
       <li><b>1</b>Откроется банк — вы Гульнара, 62 года</li>
       <li><b>2</b>Вам звонит «служба безопасности банка»</li>
@@ -85,7 +87,7 @@
 
 <script type="module">
 import {
-  LEDGER_LABEL, LEVEL_LABEL, STATUS_LABEL, TRUSTED_LABEL, esc, joinUrl, money, qrSvg, stageKey, subscribe,
+  LEDGER_LABEL, LEVEL_LABEL, STATUS_LABEL, TRUSTED_LABEL, esc, joinUrl, joinUrlIsLocal, money, qrSvg, stageKey, subscribe,
 } from './stage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -118,6 +120,7 @@ function render() {
     $('qr').innerHTML = qrSvg(url);
     $('corner-qr').innerHTML = qrSvg(url);
     $('url').textContent = url.replace(/^https?:\/\//, '');
+    $('local-warning').classList.toggle('hidden', !joinUrlIsLocal(state));
   }
   const p = state.pinned;
   const act = p?.second_act;

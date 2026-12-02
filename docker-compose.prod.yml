@@ -39,6 +39,14 @@ services:
     depends_on: [backend, ws]
     restart: unless-stopped
 
+  # Временный публичный адрес без своего сервера и домена: make tunnel. Стенд становится доступен из интернета
+  # по случайному адресу *.trycloudflare.com — запускайте только на время показа; закрыть — make tunnel-stop.
+  tunnel:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--url", "http://web:80"]
+    depends_on: [web]
+
 volumes:
   caddy-data:
   caddy-config:
