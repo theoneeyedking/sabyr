@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Поднимает межбанковский реестр Sabyr на базе Hyperledger Fabric test-network:
 #   две организации (Org1MSP = Банк А, Org2MSP = Банк Б), один канал `sabyr`, чейнкод `sabyr`.
-# Требуется: docker (compose v2), git, curl, jq, go >= 1.23.
+# Требуется: docker (compose v2), git, curl, jq. Go >= 1.23 нужен только для `go mod vendor` чейнкода:
+# если на машине его нет, команда выполняется в контейнере golang (образ скачается один раз).
 set -euo pipefail
 
 FABRIC_VERSION="${FABRIC_VERSION:-2.5.16}"
@@ -13,9 +14,14 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SAMPLES="$HERE/fabric-samples"
 CHAINCODE="$HERE/../chaincode/sabyr"
 
-for tool in docker git curl jq go; do
+for tool in docker git curl jq; do
   command -v "$tool" >/dev/null || { echo "Не найден $tool — он нужен для запуска реестра" >&2; exit 1; }
 done
+
+if ! command -v go >/dev/null; then
+  echo "==> Go не найден — чейнкод собирается в контейнере (ledger/network/tools/go)"
+  export PATH="$HERE/tools:$PATH"
+fi
 
 if [ ! -d "$SAMPLES/test-network" ]; then
   echo "==> Скачиваю fabric-samples ($SAMPLES_COMMIT)"
@@ -54,4 +60,6 @@ GOTOOLCHAIN=local ./network.sh deployCC -c "$CHANNEL" -ccn sabyr -ccp "$CHAINCOD
 
 docker ps --format '{{.Names}}' | grep -q '^dev-peer0.org1.example.com-sabyr' \
   || { echo "Чейнкод не запустился — смотрите вывод ./network.sh deployCC" >&2; exit 1; }
+# После перезагрузки машины сеть должна подняться сама: без этого записи реестра молча копятся в очереди backend.
+docker update --restart unless-stopped orderer.example.com peer0.org1.example.com peer0.org2.example.com >/dev/null
 echo "Реестр готов: канал $CHANNEL, чейнкод sabyr, Банк А = Org1MSP, Банк Б = Org2MSP"

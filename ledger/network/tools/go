@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Go в контейнере — для машин, где Go не установлен. Каталоги подключаются под теми же путями, что на машине:
+# утилита peer сама вызывает `go list` и читает файлы по путям из его ответа. Кэш модулей —
+# ledger/network/_state/gocache (в .gitignore). Образ задаётся переменной GO_IMAGE.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CACHE="$(mkdir -p "$HERE/../_state/gocache" && cd "$HERE/../_state/gocache" && pwd)"
+DIR="$(pwd -P)"   # не $PWD: вызывающая программа могла сменить каталог, не обновив переменную
+exec docker run --rm -u "$(id -u):$(id -g)" -v "$DIR":"$DIR" -w "$DIR" -v "$CACHE":"$CACHE" \
+  -e HOME="$CACHE" -e GOCACHE="$CACHE/build" -e GOMODCACHE="$CACHE/mod" -e GOPATH="$CACHE/gopath" \
+  -e GOFLAGS=-buildvcs=false -e GO111MODULE -e GOTOOLCHAIN "${GO_IMAGE:-golang:1.23-alpine}" go "$@"

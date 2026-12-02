@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -21,6 +21,9 @@ demo-reset: .env ## Чистый лист для повторного показ
 	$(COMPOSE) up -d --wait db backend   # после перезагрузки машины backend может быть остановлен
 	$(MAKE) seed
 
+demo-start: .env ledger-start ## Поднять стенд после перезагрузки, ничего не стирая (реестр и данные остаются)
+	$(COMPOSE) --profile ledger up -d --wait db redis backend ws ledger-gateway
+
 demo-check: ## Сценарий демо по HTTP против запущенного стенда
 	$(PY) scripts/demo_check.py
 
@@ -32,6 +35,9 @@ seed: ## Данные демо-сценария (Гульнара, Данияр,
 
 ledger-up: ## Сеть Fabric: 2 организации, канал и чейнкод sabyr
 	./ledger/network/up.sh
+
+ledger-start: ## Запустить остановленную сеть Fabric с прежними данными (после перезагрузки машины)
+	docker start orderer.example.com peer0.org1.example.com peer0.org2.example.com
 
 ledger-down:
 	./ledger/network/down.sh
@@ -52,8 +58,8 @@ test-ml:
 test-backend: ## Нужен PostgreSQL (docker compose up -d db) и DATABASE_URL с хостом localhost
 	cd backend && ../$(PY) -m pytest -q
 
-test-chaincode:
-	cd ledger/chaincode/sabyr && go test ./...
+test-chaincode: ## Без Go на машине тесты идут в контейнере (ledger/network/tools/go)
+	cd ledger/chaincode/sabyr && if command -v go >/dev/null; then go test ./...; else ../../network/tools/go test ./...; fi
 
 train: ## Сгенерировать синтетику и обучить модель риска
 	$(PY) -m sabyr_ml.datagen --out ml/data
