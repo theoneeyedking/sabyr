@@ -13,7 +13,8 @@ import { colors, font, fonts, radius, shadow, space, noOutline } from '../theme'
 
 /** Перевод: счёт получателя и сумма. «Продолжить» отправляет перевод на проверку Sabyr. */
 export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
-  const { api, client, t, describeError, currentSignals, prefillAccount, setPrefillAccount, demo, stage } = useApp();
+  const { api, client, t, describeError, currentSignals, prefillAccount, setPrefillAccount, demo, stage, device } = useApp();
+  const deviceCall = device.callActive === true;   // настоящий звонок, о котором сообщил нативный модуль
   // В живом демо получатель уже заполнен — счёт «мошенника» этой сессии
   const [account, setAccount] = useState(stage?.role === 'client' ? stage.recipient : '');
   const [amount, setAmount] = useState('');
@@ -117,13 +118,13 @@ export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
         </Reveal>
       ) : null}
 
-      {demo.onCall || demo.screenShare ? (
+      {demo.onCall || deviceCall || demo.screenShare ? (
         <Reveal index={2} style={styles.signals}>
           <View testID="signals-note" style={styles.signalsInner}>
-            {demo.onCall ? (
+            {demo.onCall || deviceCall ? (
               <View style={styles.signal}>
                 <Icon name="phone" size={20} color={colors.primary} />
-                <Text style={styles.signalText}>{t('transfer.signalCall')}</Text>
+                <Text style={styles.signalText}>{t(deviceCall ? 'transfer.signalCallDevice' : 'transfer.signalCall')}</Text>
               </View>
             ) : null}
             {demo.screenShare ? (

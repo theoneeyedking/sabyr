@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 
 import * as SabyrSignals from '../../modules/sabyr-signals';
 import type { DeviceSignals } from '../../modules/sabyr-signals';
@@ -10,7 +10,7 @@ import { errorText, translate, type Translate } from '../i18n';
 import { defaultApiUrl } from '../lib/config';
 import { mergeSignals, sessionSeconds, type DemoToggles, type TransferSignals } from '../lib/signals';
 import {
-  newDeviceId, parseStageLink, reconnectDelay, resolveOrigin, wsUrl, type StageInfo, type StageLink,
+  newDeviceId, parseAppLink, parseStageLink, reconnectDelay, resolveOrigin, wsUrl, type StageInfo, type StageLink,
 } from '../lib/stage';
 
 const KEYS = { apiUrl: 'sabyr.apiUrl', token: 'sabyr.token', lang: 'sabyr.lang', stage: 'sabyr.stage', device: 'sabyr.device' };
@@ -52,6 +52,8 @@ type AppContextValue = {
   stageError: string | null;
   /** Растёт при событии «изменилось» с сервера — экраны могут обновиться сразу, не дожидаясь опроса. */
   stageTick: number;
+  /** Войти в живое демо по коду сцены (телефон команды с приложением). false — не вышло, причина в stageError. */
+  joinStage: (code: string) => Promise<boolean>;
 };
 
 const Ctx = createContext<AppContextValue | null>(null);
@@ -86,7 +88,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   /** Вход по ссылке из QR: доброволец получает свежую демо-сессию, ведущий — доверенное лицо текущей сессии. */
-  async function enterStage(link: StageLink, base: string, uiLang: Lang): Promise<void> {
+  async function enterStage(link: StageLink, base: string, uiLang: Lang): Promise<boolean> {
     const anon = createApi({ baseUrl: base, token: null, lang: uiLang });
     try {
       if (link.kind === 'join') {
@@ -103,12 +105,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setDemo({ onCall: res.on_call, screenShare: false });
         saveStage({ role: 'client', code: link.code, sessionId: res.session_id, recipient: res.recipient });
         void AsyncStorage.multiSet([[KEYS.token, res.token], [KEYS.lang, res.client.lang]]).catch(() => {});
+        // Телефон команды с приложением: без разрешения «Телефон» модуль не узнает о настоящем звонке
+        if (Platform.OS === 'android') {
+          void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_PHONE_STATE)
+            .catch(() => null).then(() => setDevice(SabyrSignals.getSignals()));
+        }
       } else {
         saveStage({ role: 'trusted', code: link.code, key: link.key, sessionId: 0, recipient: '' });
         await switchTrusted(link.code, link.key, base, uiLang);
       }
+      return true;
     } catch (e) {
       setStageError(e instanceof ApiError ? e.code : 'unknown');
+      return false;
     }
   }
 
@@ -148,6 +157,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (link) {
           window.history.replaceState(null, '', '/');   // ключ ведущего не остаётся в адресной строке
           await enterStage(link, base, savedLang ?? 'ru');
+          return;
+        }
+        // Приложение открыто ссылкой sabyr://demo/<код> из QR на пульте
+        const appLink = Platform.OS !== 'web' ? parseAppLink((await Linking.getInitialURL().catch(() => null)) ?? '') : null;
+        if (appLink) {
+          const appBase = appLink.api ?? base;
+          if (appLink.api) setApiUrl(appLink.api);
+          await enterStage(appLink.link, appBase, savedLang ?? 'ru');
           return;
         }
         const savedStage = await AsyncStorage.getItem(KEYS.stage);
@@ -308,6 +325,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stageRole, stageCode, stageKey, stageSessionId, token, apiUrl, lang, endStage]);
 
+  // Ссылка sabyr://demo/<код>, открытая, когда приложение уже запущено
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      const appLink = parseAppLink(url);
+      if (!appLink) return;
+      setStageEnded(false);
+      setStageError(null);
+      if (appLink.api) setApiUrl(appLink.api);
+      void enterStage(appLink.link, appLink.api ?? apiUrl, lang);
+    });
+    return () => sub.remove();
+    // enterStage — функция компонента без состояния, в зависимостях не нужна
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiUrl, lang, setApiUrl]);
+
+  const joinStage = useCallback(async (code: string) => {
+    setStageEnded(false);
+    setStageError(null);
+    return enterStage({ kind: 'join', code }, apiUrl, lang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiUrl, lang]);
+
+  // Настоящий звонок: телефон с нативным модулем сам сообщает стенду, пульт и экран сцены видят это сразу.
+  // Шлём только смену значения; при ошибке сети — повтор при следующей смене или возврате в приложение.
+  const sentCall = useRef<boolean | null>(null);
+  const callActive = device.callActive;
+  useEffect(() => {
+    if (stageRole !== 'client' || !token || callActive === 'unknown') {
+      sentCall.current = null;
+      return;
+    }
+    const value = callActive === true;
+    if (sentCall.current === value) return;
+    sentCall.current = value;
+    createApi({ baseUrl: apiUrl, token, lang }).demoSignals(value).catch(() => { sentCall.current = null; });
+  }, [stageRole, token, callActive, apiUrl, lang]);
+
   const login = useCallback(async (clientId: number) => {
     setStageEnded(false);
     const res = await createApi({ baseUrl: apiUrl, token: null, lang }).login(clientId);
@@ -354,7 +409,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value: AppContextValue = {
     ready, api, apiUrl, setApiUrl, token, client, setClient, login, logout, refreshMe,
     lang, setLang, t, describeError, demo, setDemo, device, refreshDevice, currentSignals,
-    prefillAccount, setPrefillAccount, stage, stageEnded, stageError, stageTick,
+    prefillAccount, setPrefillAccount, stage, stageEnded, stageError, stageTick, joinStage,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

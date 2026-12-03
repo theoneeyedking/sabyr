@@ -107,6 +107,9 @@ export function createApi(cfg: ApiConfig) {
     joinDemo: (code: string, deviceId: string) =>
       request<DemoJoin>(cfg, 'POST', `/api/demo/${encodeURIComponent(code)}/join`, { device_id: deviceId }),
     demoSession: () => request<DemoSessionInfo>(cfg, 'GET', '/api/demo/session'),
+    /** Телефон сам сообщает стенду о настоящем звонке (нативный модуль Android). */
+    demoSignals: (onCall: boolean) =>
+      request<DemoSessionInfo & { device_call: boolean }>(cfg, 'POST', '/api/demo/signals', { on_call: onCall }),
     stageTrustedLogin: (code: string, key: string) =>
       request<{ token: string; client: Client; session_id: number }>(
         cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/trusted-login`, undefined, { 'X-Stage-Key': key }),

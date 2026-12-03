@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { PermissionsAndroid, Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Body, Button, Card, Heading, Screen } from '../components/ui';
+import { errorText } from '../i18n';
 import { DEMO_ACCOUNTS } from '../lib/config';
 import { formatAccount } from '../lib/money';
+import { parseStageCode } from '../lib/stage';
 import type { ScreenProps } from '../navigation';
 import { DEFAULT_API_URL, useApp } from '../state/AppContext';
 import { colors, font, fonts, radius, space, noOutline } from '../theme';
@@ -11,9 +13,12 @@ import { colors, font, fonts, radius, space, noOutline } from '../theme';
 /** Скрытое демо-меню: ручные сигналы, адрес API, быстрые счета и показания нативного модуля. */
 export function DemoMenuScreen({ navigation }: ScreenProps<'DemoMenu'>) {
   const {
-    t, demo, setDemo, apiUrl, setApiUrl, device, refreshDevice, currentSignals, token,
-    prefillAccount, setPrefillAccount,
+    t, lang, demo, setDemo, apiUrl, setApiUrl, device, refreshDevice, currentSignals, token,
+    prefillAccount, setPrefillAccount, stage, stageError, joinStage,
   } = useApp();
+  const [stageCode, setStageCode] = useState('');
+  const [stageNote, setStageNote] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
   const [url, setUrl] = useState(apiUrl);
   const [saved, setSaved] = useState(false);
   const [preview, setPreview] = useState(currentSignals);
@@ -46,6 +51,21 @@ export function DemoMenuScreen({ navigation }: ScreenProps<'DemoMenu'>) {
     setSaved(true);
   };
 
+  const enterStage = async () => {
+    const code = parseStageCode(stageCode);
+    if (!code) {
+      setStageNote(t('demo.stageBadCode'));
+      return;
+    }
+    setJoining(true);
+    setStageNote(null);
+    try {
+      if (await joinStage(code)) navigation.goBack();
+    } finally {
+      setJoining(false);
+    }
+  };
+
   const fill = (account: string) => {
     setPrefillAccount(account);
     if (token) {
@@ -69,6 +89,23 @@ export function DemoMenuScreen({ navigation }: ScreenProps<'DemoMenu'>) {
           label={t('demo.screenShare')} value={demo.screenShare} testID="toggle-screen"
           onChange={(v) => setDemo({ ...demo, screenShare: v })}
         />
+      </Card>
+
+      <Card testID="stage-join-card">
+        <Heading>{t('demo.stage')}</Heading>
+        <Body soft style={styles.small}>{t('demo.stageHint')}</Body>
+        <TextInput
+          value={stageCode} onChangeText={(v) => { setStageCode(v); setStageNote(null); }} testID="input-stage-code"
+          autoCapitalize="none" autoCorrect={false} style={styles.input} placeholder={t('demo.stageCode')}
+          placeholderTextColor={colors.inkSoft} accessibilityLabel={t('demo.stageCode')}
+        />
+        <Button label={t('demo.stageJoin')} onPress={() => void enterStage()} disabled={joining} testID="stage-join" />
+        {stageNote || stageError ? (
+          <Body soft style={styles.small} testID="stage-join-error">{stageNote ?? errorText(lang, stageError ?? '')}</Body>
+        ) : null}
+        {stage?.role === 'client' ? (
+          <Body soft style={styles.small} testID="stage-joined">{t('demo.stageIn', { id: String(stage.sessionId) })}</Body>
+        ) : null}
       </Card>
 
       <Card>

@@ -18,12 +18,30 @@ export type StageInfo = {
 
 const CODE = /^[A-Za-z0-9_-]{4,16}$/;
 
+/**
+ * Значение параметра из строки вида «a=1&b=2» (можно с ведущими ? или #).
+ * Свой разбор вместо URLSearchParams: в React Native его get() бросает «not implemented».
+ */
+export function queryParam(query: string, name: string): string | null {
+  for (const part of query.replace(/^[?#]/, '').split('&')) {
+    const eq = part.indexOf('=');
+    const k = eq < 0 ? part : part.slice(0, eq);
+    if (k !== name) continue;
+    try {
+      return decodeURIComponent((eq < 0 ? '' : part.slice(eq + 1)).replace(/\+/g, ' '));
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function parseStageLink(pathname: string, hash = ''): StageLink | null {
   const parts = pathname.split('/').filter(Boolean);
   if (parts[0] !== 'demo' || !parts[1] || !CODE.test(parts[1])) return null;
   if (parts.length === 2) return { kind: 'join', code: parts[1] };
   if (parts.length === 3 && parts[2] === 'trusted') {
-    const key = new URLSearchParams(hash.replace(/^#/, '')).get('key') ?? '';
+    const key = queryParam(hash, 'key') ?? '';
     return key ? { kind: 'trusted', code: parts[1], key } : null;
   }
   return null;
@@ -48,6 +66,27 @@ export function newDeviceId(random: () => number = Math.random): string {
   let s = '';
   for (let i = 0; i < 24; i++) s += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(random() * 36)];
   return s;
+}
+
+/**
+ * Ссылка для приложения (QR «Телефон команды» на пульте): sabyr://demo/<код>?api=<адрес стенда>.
+ * api — адрес стенда, чтобы телефон не нужно было настраивать вручную; принимается только http(s).
+ */
+export function parseAppLink(url: string): { link: StageLink; api: string | null } | null {
+  const m = /^sabyr:\/\/([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(url.trim());
+  if (!m) return null;
+  const link = parseStageLink(`/${m[1]}`, m[3] ?? '');
+  if (!link) return null;
+  const api = queryParam(m[2] ?? '', 'api');
+  return { link, api: api && /^https?:\/\/[^\s/]+/i.test(api) ? api.replace(/\/+$/, '') : null };
+}
+
+/** Код сцены, введённый в демо-меню руками (или вставленная ссылка на /demo/<код>). */
+export function parseStageCode(input: string): string | null {
+  const s = input.trim();
+  const fromUrl = /\/demo\/([^/?#\s]+)/.exec(s);
+  const code = fromUrl ? fromUrl[1] : s;
+  return CODE.test(code) ? code : null;
 }
 
 /** Адрес API для веб-сборки на сервере: EXPO_PUBLIC_API_URL=origin — тот же домен, что у страницы. */

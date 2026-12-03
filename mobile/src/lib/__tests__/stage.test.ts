@@ -1,4 +1,6 @@
-import { newDeviceId, parseStageLink, reconnectDelay, resolveOrigin, wsUrl } from '../stage';
+import {
+  newDeviceId, parseAppLink, parseStageCode, queryParam, parseStageLink, reconnectDelay, resolveOrigin, wsUrl,
+} from '../stage';
 
 describe('ссылки живого демо', () => {
   test('доброволец: /demo/<код>', () => {
@@ -17,6 +19,39 @@ describe('ссылки живого демо', () => {
     expect(parseStageLink('/demo/')).toBeNull();
     expect(parseStageLink('/demo/a b')).toBeNull();
     expect(parseStageLink('/demo/abcd/other')).toBeNull();
+  });
+});
+
+describe('ссылка для приложения и код сцены', () => {
+  test('sabyr://demo/<код> с адресом стенда', () => {
+    expect(parseAppLink('sabyr://demo/Ab3_x-9?api=http://192.168.1.20:18080/')).toEqual({
+      link: { kind: 'join', code: 'Ab3_x-9' }, api: 'http://192.168.1.20:18080',
+    });
+    expect(parseAppLink('sabyr://demo/abcd12')).toEqual({ link: { kind: 'join', code: 'abcd12' }, api: null });
+    expect(parseAppLink('sabyr://demo/abcd12/trusted?api=https://demo.kz#key=k')).toEqual({
+      link: { kind: 'trusted', code: 'abcd12', key: 'k' }, api: 'https://demo.kz',
+    });
+  });
+
+  test('чужие и опасные адреса не принимаются', () => {
+    expect(parseAppLink('https://demo.kz/demo/abcd12')).toBeNull();
+    expect(parseAppLink('sabyr://pitch')).toBeNull();
+    expect(parseAppLink('sabyr://demo/abcd12?api=javascript:alert(1)')?.api).toBeNull();
+  });
+
+  test('разбор параметров без URLSearchParams (в React Native он не работает)', () => {
+    expect(queryParam('?api=http%3A%2F%2F10.0.0.5%3A18080&x=1', 'api')).toBe('http://10.0.0.5:18080');
+    expect(queryParam('#key=a%2Bb', 'key')).toBe('a+b');
+    expect(queryParam('key', 'key')).toBe('');
+    expect(queryParam('a=1', 'key')).toBeNull();
+    expect(queryParam('key=%E0%A4%A', 'key')).toBeNull();
+  });
+
+  test('код руками или вставленная ссылка', () => {
+    expect(parseStageCode('  Ab3_x-9 ')).toBe('Ab3_x-9');
+    expect(parseStageCode('http://192.168.1.20:18080/demo/Ab3_x-9')).toBe('Ab3_x-9');
+    expect(parseStageCode('a b')).toBeNull();
+    expect(parseStageCode('')).toBeNull();
   });
 });
 
