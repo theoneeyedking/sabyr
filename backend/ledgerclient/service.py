@@ -80,6 +80,14 @@ def _kick_drainer() -> None:
         threading.Thread(target=_drain_in_thread, daemon=True).start()   # поток сам отпустит блокировку
 
 
+def kick_outbox() -> None:
+    """Запускает разбор очереди, если в ней что-то есть (например, записи, оставшиеся со времени сбоя реестра)."""
+    if settings.LEDGER_SYNC:
+        drain_outbox()
+    elif LedgerOutbox.objects.filter(status=LedgerOutbox.Status.PENDING).exists():
+        _kick_drainer()
+
+
 def _drain_in_thread() -> None:
     held = True   # блокировку взял _kick_drainer для этого потока
     try:

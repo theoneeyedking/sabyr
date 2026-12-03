@@ -19,6 +19,7 @@ from bank.demo import AIDOS_ACCOUNT, DANIYAR_ACCOUNT, DROP_ACCOUNT, DROP_AGE_DAY
 from bank.models import Account, Bank, Client, Loan, Transfer
 from intervention.services import InterventionError, check_transfer, present_transfer, trusted_respond
 from ledgerclient import hashing
+from ledgerclient import service as ledger_service
 from ledgerclient.client import get_ledger
 from ledgerclient.models import KnownFlag, LedgerOutbox, WarningEvidence
 from risk.models import RecipientPassport
@@ -324,6 +325,9 @@ def second_act(stage: Stage) -> Transfer:
         raise InterventionError("not_flagged", "Счёт ещё не помечен: сначала отказ доверенного лица или "
                                                "«Сообщить о мошенничестве» в первом акте", status=409)
     if get_ledger() is not None and not any(r.status == LedgerOutbox.Status.DONE for r in rows):
+        if not settings.LEDGER_SYNC:
+            # отметка могла зависнуть в очереди после сбоя реестра; не on_commit — транзакция откатится по 409
+            ledger_service.kick_outbox()
         # показываем настоящее чтение из реестра, а не локальную копию: ждём, пока отметка попадёт в блок
         raise InterventionError("flag_pending", "Отметка ещё записывается в реестр — повторите через пару секунд",
                                 status=409)

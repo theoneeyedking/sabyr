@@ -18,6 +18,7 @@ from assistant.providers import LLMUnavailable, get_provider
 from bank.demo import AIDOS_ACCOUNT, DANIYAR_ACCOUNT, DROP_ACCOUNT, DROP_AGE_DAYS, GULNARA_ACCOUNT
 from bank.models import Account, Transfer
 from ledgerclient import hashing
+from ledgerclient import service as ledger_service
 from ledgerclient.client import LedgerUnavailable, get_ledger
 from ledgerclient.models import LedgerOutbox
 from risk.models import RecipientPassport
@@ -87,6 +88,11 @@ def _ledger() -> dict:
     ms = round((time.monotonic() - started) * 1000)
     pending = LedgerOutbox.objects.filter(status=LedgerOutbox.Status.PENDING).count()
     failed = LedgerOutbox.objects.filter(status=LedgerOutbox.Status.FAILED).count()
+    if pending and not failed:
+        # реестр отвечает, а записи висят — например, остались со времени сбоя: запускаем разбор сразу
+        ledger_service.kick_outbox()
+        return _item("ledger", title, WARN, f"Читается за {ms} мс; в очереди записей: {pending} — разбор запущен, "
+                                            f"около 2 с на запись", ms=ms, pending=pending, failed=0)
     if pending or failed:
         return _item("ledger", title, WARN, f"Читается за {ms} мс, но в очереди записей: {pending}, не записано: "
                                             f"{failed} — выполните manage.py flush_ledger_outbox", ms=ms,

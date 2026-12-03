@@ -451,3 +451,18 @@ def test_ledger_drainer_picks_up_late_record(db, monkeypatch):
     ledger_service._drain_in_thread()
     assert len(calls) == 2
     assert not ledger_service._drainer_lock.locked()
+
+
+def test_health_kicks_stuck_ledger_queue(stage, operator, ledger, settings, monkeypatch):
+    """Реестр снова отвечает, а записи со времени сбоя висят в очереди: проверка готовности запускает разбор."""
+    from ledgerclient import service as ledger_service
+    from ledgerclient.models import LedgerOutbox
+
+    api, body = join(stage)
+    check(api, body["recipient"])
+    LedgerOutbox.objects.update(status="pending")
+    kicked = []
+    monkeypatch.setattr(ledger_service, "_kick_drainer", lambda: kicked.append(1))
+    settings.LEDGER_SYNC = False
+    item = next(c for c in operator.get("/api/stage/health").json()["checks"] if c["id"] == "ledger")
+    assert item["status"] == "warn" and "разбор запущен" in item["detail"] and kicked
