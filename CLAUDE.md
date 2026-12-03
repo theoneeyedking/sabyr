@@ -126,6 +126,11 @@ make test-chaincode                                          # Go или Docker
   (проверка готовности, «Акт 2»). `make apk API=http://<IP>:18080` — release-APK в Docker без Android SDK
   (`scripts/build_apk.sh`, кэш в `~/.cache/sabyr-android-build`); проверен на эмуляторе (контейнер `sabyr-emu`,
   AVD `t`): приложение работает со стендом, нативный модуль видит звонок. Тесты: backend 155.
+- **Пролог живого демо (03.12):** настоящий звонок на Android-телефон команды. Приложение входит в сессию по
+  `sabyr://demo/<код>?api=…` (QR «для приложения» на пульте) или по коду в демо-меню, нативный сигнал звонка уходит
+  на `POST /api/demo/signals` (поля `DemoSession.device_*`, в снимке сцены — `device`), экран сцены показывает плашку
+  «Телефон сам заметил звонок». В React Native не используй `URLSearchParams.get()` — бросает «not implemented»
+  (есть `queryParam` в `lib/stage.ts`). Проверено на эмуляторе с Fabric и LLM. Тесты: backend 158, приложение 50.
 
 ## Что осталось
 
