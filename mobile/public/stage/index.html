@@ -46,7 +46,7 @@
 
   <div class="panel">
     <h2>Почему Sabyr насторожился</h2>
-    <ul class="reasons" id="reasons"><li class="muted" style="padding:0">—</li></ul>
+    <ul class="reasons" id="reasons"><li class="muted" style="padding:0">Появятся, как только она начнёт перевод</li></ul>
     <h2 style="margin-top:1.4vh">ИИ-помощник</h2>
     <div class="chat" id="chat"></div>
   </div>
@@ -84,6 +84,13 @@
   </div>
 </section>
 <div class="corner-qr hidden" id="corner-qr"></div>
+<div class="device-flash hidden" id="device-flash" role="status">
+  <div class="device-flash-icon">📞</div>
+  <div>
+    <div class="device-flash-title">Телефон Гульнары сам заметил звонок</div>
+    <div class="device-flash-sub">Кнопку никто не нажимал: Sabyr знает о разговоре ещё до перевода</div>
+  </div>
+</div>
 
 <script type="module">
 import {
@@ -112,6 +119,20 @@ function left(iso) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+// Момент для зала: телефон сам сообщил о начале звонка — крупная плашка на несколько секунд.
+let lastDevice = { id: null, call: false };
+let flashTimer = null;
+function flashDevice(sessionId, call) {
+  const started = call && !(lastDevice.id === sessionId && lastDevice.call);
+  lastDevice = { id: sessionId, call };
+  const box = $('device-flash');
+  if (!call) { box.classList.add('hidden'); return; }
+  if (!started) return;
+  box.classList.remove('hidden');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => box.classList.add('hidden'), 6000);
+}
+
 function render() {
   if (!state) return;
   const url = joinUrl(state);
@@ -131,8 +152,12 @@ function render() {
   if (!p) return;
   if (act) { renderAct2(p, act); return; }
 
-  $('call').textContent = p.on_call ? '📞 Идёт звонок' : 'Звонка нет';
-  $('call').classList.toggle('call', p.on_call);
+  const devCall = !!p.device?.on_call;
+  $('call').textContent = devCall ? '📞 Звонок — телефон сообщил сам'
+    : p.on_call ? '📞 Идёт звонок' : p.device?.native ? 'Звонка нет · телефон следит сам' : 'Звонка нет';
+  $('call').classList.toggle('call', devCall || p.on_call);
+  $('call').classList.toggle('device', devCall);
+  flashDevice(p.id, devCall);
   $('trusted-name').textContent = p.trusted.name.split(' ')[0];
 
   const t = p.transfer;
@@ -159,7 +184,7 @@ function render() {
     $('trusted').style.color = tr?.status === 'declined' ? 'var(--high)' : tr?.status === 'approved' ? 'var(--low)' : '#fff';
     $('trusted-hint').textContent = tr?.status === 'pending' ? 'Ему пришла просьба проверить перевод' : '';
   } else {
-    $('reasons').innerHTML = '<li class="muted" style="padding:0">—</li>';
+    $('reasons').innerHTML = '<li class="muted" style="padding:0">Появятся, как только она начнёт перевод</li>';
     $('chat').innerHTML = '';
     $('trusted').textContent = '—';
     $('trusted-hint').textContent = '';

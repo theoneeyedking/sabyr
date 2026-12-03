@@ -64,6 +64,12 @@
           В QR зашит ключ ведущего — не показывайте его залу.</div>
         <button class="btn soft" id="show-trusted-qr">Показать QR</button>
         <div class="qr-small hidden" id="trusted-qr"></div>
+        <strong>Телефон команды с приложением — настоящий звонок</strong>
+        <div class="note">Android с установленным APK: «Сбросить демо», затем отсканировать этот QR камерой телефона
+          (или ввести код <code id="stage-code"></code> в демо-меню приложения). Когда «мошенник» позвонит на этот
+          телефон по-настоящему, экран сцены покажет это сам — кнопку «идёт звонок» нажимать не нужно.</div>
+        <button class="btn soft" id="show-app-qr">Показать QR для приложения</button>
+        <div class="qr-small hidden" id="app-qr"></div>
       </section>
       <section class="card">
         <strong>Сессии</strong>
@@ -137,6 +143,12 @@ $('show-trusted-qr').onclick = () => {
   box.innerHTML = qrSvg(url);
   box.classList.toggle('hidden');
 };
+$('show-app-qr').onclick = () => {
+  const box = $('app-qr');
+  // ключа ведущего здесь нет: телефон команды входит как обычный доброволец
+  box.innerHTML = qrSvg(`sabyr://demo/${state.code}?api=${encodeURIComponent(appBase(state))}`);
+  box.classList.toggle('hidden');
+};
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-pin]');
   if (b) act('POST', '/pin', { session_id: Number(b.dataset.pin) }, b);
@@ -147,6 +159,7 @@ function render() {
   const p = state.pinned;
   const t = p?.transfer;
   $('join-url').textContent = joinUrl(state);
+  $('stage-code').textContent = state.code;
   $('local-warning').classList.toggle('hidden', !joinUrlIsLocal(state));
   $('open-screen').href = `index.html${location.search}`;
   $('open-health').href = `health.html${location.search}`;
@@ -165,7 +178,8 @@ function render() {
   $('second-act').textContent = act2 ? `Акт 2 показан: риск ${act2.risk.score}` : 'Акт 2: Банк Б переводит на тот же счёт';
   $('reset').disabled = state.sessions.length === 0;
   $('hint').textContent = !p ? 'Ждём, пока доброволец войдёт по QR-коду с экрана сцены.'
-    : !p.on_call ? 'Включите «идёт звонок» до того, как доброволец нажмёт «Продолжить».'
+    : p.device?.native && !p.device.on_call && !t ? 'Телефон с приложением: пусть «мошенник» позвонит на него — экран сцены покажет звонок сам.'
+    : !p.on_call && !p.device?.on_call ? 'Включите «идёт звонок» до того, как доброволец нажмёт «Продолжить».'
       : !t ? 'Доброволец заполняет перевод.'
         : pending ? 'Запрос доверенному лицу ждёт ответа — отклоните здесь или с телефона ведущего.'
           : act2 ? 'Второй акт на экране сцены. Дальше — «Сбросить демо».'
@@ -176,7 +190,8 @@ function render() {
   const rows = !p ? [['Сессия', '—']] : [
     ['Сессия', `№ ${p.id}`],
     ['Баланс', money(p.client.balance)],
-    ['Звонок', p.on_call ? 'идёт' : 'нет'],
+    ['Звонок', p.device?.on_call ? 'идёт — сообщил сам телефон' : p.on_call ? 'идёт (кнопка пульта)'
+      : p.device?.native ? 'нет · телефон с приложением следит сам' : 'нет'],
     ['Перевод', t ? `${money(t.amount)} → ${t.recipient.name}` : 'ещё не начат'],
     ['Риск', t ? `${t.risk.score} · ${LEVEL_LABEL[t.risk.level]}` : '—'],
     ['Статус', t ? STATUS_LABEL[t.status] || t.status : '—'],
@@ -187,7 +202,7 @@ function render() {
   ];
   $('summary').innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
 
-  $('sessions').innerHTML = state.sessions.length ? state.sessions.map((s) => `<li><span>№ ${s.id} · ${new Date(s.created_at).toLocaleTimeString('ru-RU')}${s.on_call ? ' · звонок' : ''}</span>`
+  $('sessions').innerHTML = state.sessions.length ? state.sessions.map((s) => `<li><span>№ ${s.id} · ${new Date(s.created_at).toLocaleTimeString('ru-RU')}${s.device_native ? ' · 📱 приложение' : ''}${s.on_call || s.device_call ? ' · звонок' : ''}</span>`
     + (s.pinned ? '<strong>на экране</strong>' : `<button class="btn soft" data-pin="${s.id}">Показать</button>`) + '</li>').join('')
     : '<li class="note">Пока никого</li>';
 }
