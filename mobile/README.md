@@ -46,6 +46,17 @@ npm install -g eas-cli
 eas build --profile development --platform android
 ```
 
+Готовый APK без Android Studio, SDK и Java на машине — нужен только Docker (сборка идёт в образе
+`reactnativecommunity/react-native-android`, скрипт `scripts/build_apk.sh`):
+
+```bash
+make apk API=http://<IP ноутбука в сети>:18080    # → mobile/dist-android/sabyr.apk
+```
+
+Это release-сборка: JavaScript внутри APK, Metro не нужен. Адрес API вшивается при сборке, на месте его можно
+сменить в демо-меню. Первая сборка — около 8 минут и 3 ГБ (образ и кэш Gradle), повторные — 4–5 минут.
+APK подписан отладочным ключом: на телефоне разрешите установку из неизвестных источников.
+
 Что уже настроено в `app.json`:
 
 - `expo-build-properties` → `usesCleartextTraffic: true`, чтобы работал `http://` адрес API;

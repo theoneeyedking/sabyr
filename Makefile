@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load tunnel tunnel-stop
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load tunnel tunnel-stop apk
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -40,6 +40,9 @@ tunnel: ## Временный публичный адрес для телефо�
 
 tunnel-stop: ## Закрыть временный публичный адрес
 	$(PROD_COMPOSE) --profile tunnel stop tunnel
+
+apk: ## APK для Android без SDK на машине: make apk API=http://<IP ноутбука>:18080 (около 5 минут)
+	scripts/build_apk.sh "$(API)"
 
 up: .env ## Только БД и backend (без реестра)
 	$(COMPOSE) up -d --build
