@@ -248,8 +248,11 @@ def on_screen(client_ids: set[int]) -> bool:
 
 
 def latest_transfer(session: DemoSession) -> Transfer | None:
+    """Последний перевод добровольца в этой сессии. Скопированная история героя (она вся раньше входа) не в счёт:
+    иначе до начала перевода экран сцены показывал бы старый перевод Данияру без оценки риска."""
     return (Transfer.objects.select_related("sender_account", "recipient_account__bank", "recipient_account__owner")
-            .filter(sender_account__owner=session.client_id).order_by("-created_at").first())
+            .filter(sender_account__owner=session.client_id, created_at__gte=session.created_at)
+            .order_by("-created_at").first())
 
 
 def _ledger_view(session: DemoSession, transfer: Transfer | None) -> dict:
@@ -346,6 +349,8 @@ def session_snapshot(session: DemoSession, lang: str) -> dict:
         "id": session.id,
         "created_at": session.created_at.isoformat(),
         "on_call": session.on_call,
+        "device": {"native": session.device_native, "on_call": session.device_call,
+                   "since": session.device_call_at.isoformat() if session.device_call_at else None},
         "client": {"name": session.client.full_name, "balance": str(acc.balance) if acc else "0"},
         "trusted": {"name": session.trusted.full_name},
         "scam_account": session.scam_account.number,
@@ -365,6 +370,7 @@ def stage_state(stage: Stage) -> dict:
         "join_path": f"/demo/{stage.code}",
         "public_url": settings.STAGE_PUBLIC_URL,
         "sessions": [{"id": s.id, "created_at": s.created_at.isoformat(), "on_call": s.on_call,
+                      "device_native": s.device_native, "device_call": s.device_call,
                       "pinned": s.id == stage.pinned_id} for s in sessions],
         "pinned": session_snapshot(pinned, stage.lang) if pinned else None,
     }
@@ -383,6 +389,26 @@ def set_on_call(stage: Stage, on_call: bool) -> DemoSession:
     session.save(update_fields=["on_call"])
     transaction.on_commit(lambda: send_session(session.id, {"type": "signals", "on_call": on_call}))
     transaction.on_commit(lambda: broadcast_stage(stage.id))
+    return session
+
+
+def report_device_signals(client: Client, on_call: bool) -> DemoSession:
+    """Телефон с приложением сам сообщает о настоящем звонке (нативный модуль Android) — пульт и экран видят это сразу.
+
+    Пишется только при смене значения: телефон повторяет сигнал при каждом возврате в приложение.
+    """
+    session = DemoSession.objects.filter(client=client).first()
+    if session is None:
+        raise InterventionError("session_ended", "Демо-сессия завершена", status=404)
+    if session.device_native and session.device_call == on_call:
+        return session
+    session.device_native = True
+    if session.device_call != on_call:
+        session.device_call = on_call
+        session.device_call_at = timezone.now() if on_call else None
+    session.save(update_fields=["device_native", "device_call", "device_call_at"])
+    stage_id = session.stage_id
+    transaction.on_commit(lambda: broadcast_stage(stage_id))
     return session
 
 

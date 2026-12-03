@@ -27,6 +27,11 @@ class DemoSession(models.Model):
     trusted = models.OneToOneField("bank.Client", on_delete=models.CASCADE, related_name="demo_trusted_session")
     scam_account = models.OneToOneField("bank.Account", on_delete=models.CASCADE, related_name="demo_session")
     on_call = models.BooleanField(default=False)
+    # Сигнал от самого телефона (приложение для Android с нативным модулем), а не с пульта:
+    # device_native — телефон умеет сообщать о звонке, device_call — звонок идёт сейчас, с device_call_at
+    device_native = models.BooleanField(default=False)
+    device_call = models.BooleanField(default=False)
+    device_call_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

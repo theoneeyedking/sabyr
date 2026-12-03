@@ -133,6 +133,44 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/demo/signals:
+    post:
+      operationId: demo_signals_create
+      description: Приложение для Android с нативным модулем сообщает о звонке, как
+        только он начался или закончился. Пульт и экран сцены показывают это сразу,
+        без кнопки ведущего.
+      summary: 'Сигнал от самого телефона: идёт ли настоящий звонок'
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageCallRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageCallRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageCallRequest'
+        required: true
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/ledger/warnings/{transfer_hash}:
     get:
       operationId: ledger_warnings_retrieve

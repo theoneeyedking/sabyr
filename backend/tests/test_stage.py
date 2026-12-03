@@ -466,3 +466,45 @@ def test_health_kicks_stuck_ledger_queue(stage, operator, ledger, settings, monk
     settings.LEDGER_SYNC = False
     item = next(c for c in operator.get("/api/stage/health").json()["checks"] if c["id"] == "ledger")
     assert item["status"] == "warn" and "разбор запущен" in item["detail"] and kicked
+
+
+def test_phone_reports_real_call(stage, operator, ledger, django_capture_on_commit_callbacks):
+    """Приложение для Android само сообщает о звонке: пульт и экран видят это без кнопки ведущего."""
+    api, body = join(stage)
+    pinned = operator.get(f"/api/stage/{stage.code}").json()["pinned"]
+    assert pinned["device"] == {"native": False, "on_call": False, "since": None}   # браузер ничего не сообщает
+
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        r = api.post("/api/demo/signals", {"on_call": True}, format="json")
+    assert r.status_code == 200 and r.json()["device_call"] is True
+    assert callbacks                                                     # пульт и экран получают новое состояние
+    device = operator.get(f"/api/stage/{stage.code}").json()["pinned"]["device"]
+    assert device["native"] and device["on_call"] and device["since"]
+
+    # повтор того же значения ничего не пишет и не рассылает
+    with django_capture_on_commit_callbacks(execute=False) as callbacks:
+        api.post("/api/demo/signals", {"on_call": True}, format="json")
+    assert not callbacks
+
+    api.post("/api/demo/signals", {"on_call": False}, format="json")
+    state = operator.get(f"/api/stage/{stage.code}").json()
+    assert state["pinned"]["device"] == {"native": True, "on_call": False, "since": None}
+    assert state["sessions"][0]["device_native"] is True
+    assert state["pinned"]["on_call"] is False                           # кнопка пульта — отдельный сигнал
+
+
+def test_device_signals_need_demo_session(stage, ledger, gulnara):
+    assert gulnara.post("/api/demo/signals", {"on_call": True}, format="json").status_code == 404
+    assert APIClient().post("/api/demo/signals", {"on_call": True}, format="json").status_code in (401, 403)
+    join_api, _ = join(stage)
+    assert join_api.post("/api/demo/signals", {"on_call": "да"}, format="json").status_code == 400
+
+
+def test_screen_waits_for_transfer_not_copied_history(stage, operator, ledger):
+    """До начала перевода экран сцены пуст: скопированная история Гульнары (перевод Данияру и др.) не показывается."""
+    api, body = join(stage)
+    pinned = operator.get(f"/api/stage/{stage.code}").json()["pinned"]
+    assert pinned["transfer"] is None and pinned["ledger"]["records"] == []
+    check(api, body["recipient"])
+    pinned = operator.get(f"/api/stage/{stage.code}").json()["pinned"]
+    assert pinned["transfer"]["recipient"]["account"] == body["recipient"]

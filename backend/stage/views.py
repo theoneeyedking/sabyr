@@ -69,6 +69,16 @@ def my_session(request):
     return Response({**_session_json(session), "role": role})
 
 
+@extend_schema(summary="Сигнал от самого телефона: идёт ли настоящий звонок", tags=TAG, request=_Call,
+               description="Приложение для Android с нативным модулем сообщает о звонке, как только он начался или "
+                           "закончился. Пульт и экран сцены показывают это сразу, без кнопки ведущего.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+def device_signals(request):
+    session = services.report_device_signals(request.user, parse(_Call, request.data)["on_call"])
+    return Response({**_session_json(session), "device_call": session.device_call})
+
+
 @extend_schema(summary="Текущая сцена (создаётся при первом обращении)", tags=TAG, auth=[],
                responses={200: OpenApiTypes.OBJECT})
 @api_view(["GET"])
