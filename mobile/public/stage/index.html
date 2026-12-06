@@ -263,8 +263,8 @@ function render() {
     $('scheme').textContent = t.risk.scheme ? `Похоже на схему: ${t.risk.scheme.title}` : '';
     $('rh-score').textContent = t.risk.score ?? '—';
     $('rh-score').style.color = LEVEL_COLOR[t.risk.level] || '#fff';
-    $('rh-level').textContent = `Риск ${(LEVEL_LABEL[t.risk.level] || '').toLowerCase()} · ${money(t.amount)}`;
-    $('rh-meta').textContent = t.risk.scheme ? `Похоже на схему «${t.risk.scheme.title}»` : (STATUS_LABEL[t.status] || '');
+    $('rh-level').textContent = `Риск ${(LEVEL_LABEL[t.risk.level] || '').toLowerCase()}`;
+    $('rh-meta').textContent = `${money(t.amount)}${t.risk.scheme ? ` · похоже на схему ${t.risk.scheme.title}` : ''}`;
     $('reasons').innerHTML = t.risk.reasons.length
       ? t.risk.reasons.map((r) => `<li>${esc(r.ru)}${r.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')
       : '<li class="muted" style="padding:0">Риск низкий — перевод проходит</li>';
