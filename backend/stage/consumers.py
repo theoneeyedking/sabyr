@@ -27,7 +27,11 @@ class _AuthFirst(JsonWebsocketConsumer):
             if not isinstance(secret, str) or not self.authenticate(secret):
                 self.close(code=4403)
             return
-        # после входа от клиента ничего не ждём
+        if isinstance(content, dict):
+            self.after_auth(content)
+
+    def after_auth(self, content: dict):
+        """Сообщения после входа; по умолчанию не ждём никаких."""
 
     def join(self, group: str):
         self.group = group
@@ -51,8 +55,14 @@ class StageConsumer(_AuthFirst):
         if stage is None:
             return False
         self.join(services.stage_group(stage.id))
+        self.stage_id = stage.id
         self.send_json({"type": "state", "state": services.stage_state(stage)})
+        services.request_mirror_snapshot(stage.id)   # экран открыли посреди показа — телефону прислать кадр целиком
         return True
+
+    def after_auth(self, content: dict):
+        if content.get("type") == "mirror-refresh":
+            services.request_mirror_snapshot(self.stage_id)
 
 
 class SessionConsumer(_AuthFirst):
@@ -64,5 +74,18 @@ class SessionConsumer(_AuthFirst):
         if session is None:
             return False
         self.join(services.session_group(session.id))
+        self.session_id, self.stage_id = session.id, session.stage_id
+        self.mirror_client = session.client_id == client.id   # зеркало экрана — только у добровольца
         self.send_json({"type": "signals", "on_call": session.on_call})
+        if self.mirror_client:
+            self.send_json({"type": "mirror", "on": services.mirror_on(session.id)})
         return True
+
+    def after_auth(self, content: dict):
+        """Зеркало экрана добровольца: события rrweb уходят на экран сцены, если его сессия выбрана на пульте."""
+        events = content.get("events")
+        if content.get("type") != "mirror" or not self.mirror_client or not isinstance(events, list):
+            return
+        if len(events) > services.MIRROR_MAX_EVENTS or not services.mirror_on(self.session_id):
+            return
+        services.forward_mirror(self.stage_id, self.session_id, events)

@@ -424,9 +424,37 @@ def respond_as_trusted(stage: Stage, decision: str) -> TrustedRequest:
 def pin(stage: Stage, session_id: int) -> None:
     if not stage.sessions.filter(id=session_id).exists():
         raise InterventionError("session_not_found", "Сессия не найдена", status=404)
+    previous = stage.pinned_id
     stage.pinned_id = session_id
     stage.save(update_fields=["pinned"])
     transaction.on_commit(lambda: broadcast_stage(stage.id))
+    if previous != session_id:
+        # зеркало экрана ведёт только телефон сессии «на экране»
+        if previous:
+            transaction.on_commit(lambda: send_session(previous, {"type": "mirror", "on": False}))
+        transaction.on_commit(lambda: send_session(session_id, {"type": "mirror", "on": True}))
+
+
+# --------------------------------------------------------------------------- зеркало экрана добровольца
+# Телефон сессии «на экране» записывает изменения своей страницы (rrweb) и шлёт их пачками по WebSocket;
+# экран сцены собирает из них живую копию экрана. Видео не передаётся — только изменения разметки.
+MIRROR_MAX_EVENTS = 500   # в одной пачке; больше — не наш клиент
+
+
+def mirror_on(session_id: int) -> bool:
+    return Stage.objects.filter(pinned_id=session_id).exists()
+
+
+def request_mirror_snapshot(stage_id: int) -> None:
+    """Попросить телефон сессии «на экране» прислать кадр целиком (экран сцены открыли или переподключили)."""
+    pinned = Stage.objects.filter(id=stage_id).values_list("pinned_id", flat=True).first()
+    if pinned:
+        send_session(pinned, {"type": "mirror-refresh"})
+
+
+def forward_mirror(stage_id: int, session_id: int, events: list) -> None:
+    _send(stage_group(stage_id), {"type": "push", "payload": {"type": "mirror", "session_id": session_id,
+                                                             "events": events}})
 
 
 # --------------------------------------------------------------------------- рассылка по WebSocket

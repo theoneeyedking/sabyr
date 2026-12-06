@@ -508,3 +508,73 @@ def test_screen_waits_for_transfer_not_copied_history(stage, operator, ledger):
     check(api, body["recipient"])
     pinned = operator.get(f"/api/stage/{stage.code}").json()["pinned"]
     assert pinned["transfer"]["recipient"]["account"] == body["recipient"]
+
+
+# --------------------------------------------------------------------------- зеркало экрана добровольца
+@pytest.fixture
+def layer(settings):
+    settings.CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+    from channels import layers
+
+    layers.channel_layers.backends.clear()
+    yield get_channel_layer()
+    layers.channel_layers.backends.clear()
+
+
+def listen(layer, group) -> str:
+    ch = async_to_sync(layer.new_channel)()
+    async_to_sync(layer.group_add)(group, ch)
+    return ch
+
+
+def session_consumer(session, client):
+    """Обработчик WebSocket телефона без сети: состояние как после входа по токену."""
+    from stage.consumers import SessionConsumer
+
+    c = SessionConsumer()
+    c.group = services.session_group(session.id)
+    c.session_id, c.stage_id = session.id, session.stage_id
+    c.mirror_client = session.client_id == client.id
+    return c
+
+
+def test_pin_switches_mirror_between_phones(stage, operator, ledger, layer, django_capture_on_commit_callbacks):
+    _, first = join(stage, "a")
+    _, second = join(stage, "b")
+    first_ch = listen(layer, services.session_group(first["session_id"]))
+    second_ch = listen(layer, services.session_group(second["session_id"]))
+    assert services.mirror_on(first["session_id"]) and not services.mirror_on(second["session_id"])
+
+    with django_capture_on_commit_callbacks(execute=True):
+        operator.post(f"/api/stage/{stage.code}/pin", {"session_id": second["session_id"]}, format="json")
+    assert {"type": "mirror", "on": False} in [m["payload"] for m in drain(layer, first_ch)]
+    assert {"type": "mirror", "on": True} in [m["payload"] for m in drain(layer, second_ch)]
+    assert services.mirror_on(second["session_id"]) and not services.mirror_on(first["session_id"])
+
+
+def test_mirror_reaches_stage_only_from_volunteer_on_screen(stage, operator, ledger, layer):
+    _, first = join(stage, "a")
+    _, second = join(stage, "b")
+    stage_ch = listen(layer, services.stage_group(stage.id))
+    one = DemoSession.objects.get(id=first["session_id"])
+    two = DemoSession.objects.get(id=second["session_id"])
+    events = [{"type": 4, "timestamp": 1, "data": {"width": 412, "height": 915}}]
+
+    session_consumer(one, one.client).after_auth({"type": "mirror", "events": events})
+    got = [m["payload"] for m in drain(layer, stage_ch)]
+    assert got == [{"type": "mirror", "session_id": one.id, "events": events}]
+
+    # не на экране, доверенное лицо, слишком большая пачка, мусор — до экрана сцены не доходят
+    session_consumer(two, two.client).after_auth({"type": "mirror", "events": events})
+    session_consumer(one, one.trusted).after_auth({"type": "mirror", "events": events})
+    session_consumer(one, one.client).after_auth(
+        {"type": "mirror", "events": events * (services.MIRROR_MAX_EVENTS + 1)})
+    session_consumer(one, one.client).after_auth({"type": "mirror", "events": "x"})
+    assert drain(layer, stage_ch) == []
+
+
+def test_stage_screen_asks_phone_for_full_frame(stage, ledger, layer):
+    _, body = join(stage)
+    phone_ch = listen(layer, services.session_group(body["session_id"]))
+    services.request_mirror_snapshot(stage.id)
+    assert [m["payload"] for m in drain(layer, phone_ch)] == [{"type": "mirror-refresh"}]
