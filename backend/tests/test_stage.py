@@ -555,7 +555,8 @@ def test_pin_switches_mirror_between_phones(stage, operator, ledger, layer, djan
 def test_mirror_reaches_stage_only_from_volunteer_on_screen(stage, operator, ledger, layer):
     _, first = join(stage, "a")
     _, second = join(stage, "b")
-    stage_ch = listen(layer, services.stage_group(stage.id))
+    stage_ch = listen(layer, services.mirror_group(stage.id))
+    console_ch = listen(layer, services.stage_group(stage.id))   # пульт и телефон ведущего зеркало не получают
     one = DemoSession.objects.get(id=first["session_id"])
     two = DemoSession.objects.get(id=second["session_id"])
     events = [{"type": 4, "timestamp": 1, "data": {"width": 412, "height": 915}}]
@@ -563,6 +564,7 @@ def test_mirror_reaches_stage_only_from_volunteer_on_screen(stage, operator, led
     session_consumer(one, one.client).after_auth({"type": "mirror", "events": events})
     got = [m["payload"] for m in drain(layer, stage_ch)]
     assert got == [{"type": "mirror", "session_id": one.id, "events": events}]
+    assert drain(layer, console_ch) == []
 
     # не на экране, доверенное лицо, слишком большая пачка, мусор — до экрана сцены не доходят
     session_consumer(two, two.client).after_auth({"type": "mirror", "events": events})
@@ -637,3 +639,12 @@ def test_proof_when_ledger_is_down(stage, ledger):
     ledger.down = True
     p = APIClient().get(f"/api/demo/proof/{hashing.transfer_hash(res['transfer_id'])}").json()
     assert p["ledger"]["status"] == "unavailable" and p["verified"] is False
+
+
+def test_volunteer_cannot_remove_son_instantly(stage, ledger):
+    """В копии сценария сын привязан давно: отвязка ждёт сутки, переводы по-прежнему проверяет он."""
+    api, body = join(stage)
+    r = api.delete("/api/trusted/contact")
+    assert r.status_code in (200, 204), r.content
+    contact = api.get("/api/me").json()["trusted_contact"]
+    assert contact is not None and contact["pending"]["action"] == "remove"

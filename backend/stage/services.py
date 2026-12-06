@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from asgiref.sync import async_to_sync
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import F as F_
 from django.db.models import Exists, OuterRef, Q, Sum
 from django.utils import timezone
@@ -105,7 +105,10 @@ def create_session(stage: Stage, device_id: str = "") -> DemoSession:
     for acc in (g_copy, d_copy, s_copy):
         acc.opened_at += shift
         acc.save(update_fields=["opened_at"])
-    TrustedContact.objects.create(client=gulnara, trusted=daniyar, relation="son")
+    contact = TrustedContact.objects.create(client=gulnara, trusted=daniyar, relation="son")
+    # Сын привязан давно (как у исходной Гульнары): иначе привязка считалась бы свежей, и доброволец мог бы
+    # отвязать его мгновенно — без суток задержки, которые защищают от «уберите сына из доверенных».
+    TrustedContact.objects.filter(id=contact.id).update(created_at=timezone.now() - timedelta(days=30))
     Loan.objects.bulk_create([Loan(client=gulnara, amount=x.amount, issued_at=x.issued_at + shift)
                               for x in Loan.objects.filter(client=g_acc.owner)])
 
@@ -307,6 +310,9 @@ def _second_act_view(session: DemoSession, lang: str) -> dict | None:
     }
 
 
+_SECOND_ACT_LOCK = 0x5AB2   # пространство ключей advisory-блокировок PostgreSQL для второго акта
+
+
 @transaction.atomic
 def second_act(stage: Stage) -> Transfer:
     """Второй акт с пульта: клиент Банка Б переводит на счёт мошенника выбранной сессии.
@@ -314,8 +320,12 @@ def second_act(stage: Stage) -> Transfer:
     Его банк этот счёт раньше не видел — отметка приходит из межбанковского реестра. Перевод только проверяется
     (деньги не уходят). Повторное нажатие возвращает тот же перевод.
     """
-    # двойное нажатие «Акт 2»: второй запрос ждёт первый на блокировке сцены и возвращает его перевод
-    stage = Stage.objects.select_for_update().get(id=stage.id)
+    # двойное нажатие «Акт 2»: второй запрос ждёт первый и возвращает его перевод. Блокируется только второй
+    # акт, а не строка сцены: проверка ходит в реестр и к LLM (до 10 с), сброс и выбор сессии не должны ждать
+    if connection.vendor == "postgresql":
+        with connection.cursor() as c:
+            c.execute("SELECT pg_advisory_xact_lock(%s, %s)", [_SECOND_ACT_LOCK, stage.id])
+    stage = Stage.objects.get(id=stage.id)
     session = pinned_session(stage)
     existing = second_act_transfer(session)
     if existing is not None:
@@ -453,13 +463,18 @@ def request_mirror_snapshot(stage_id: int) -> None:
 
 
 def forward_mirror(stage_id: int, session_id: int, events: list) -> None:
-    _send(stage_group(stage_id), {"type": "push", "payload": {"type": "mirror", "session_id": session_id,
+    _send(mirror_group(stage_id), {"type": "push", "payload": {"type": "mirror", "session_id": session_id,
                                                              "events": events}})
 
 
 # --------------------------------------------------------------------------- рассылка по WebSocket
 def stage_group(stage_id: int) -> str:
     return f"stage-{stage_id}"
+
+
+def mirror_group(stage_id: int) -> str:
+    """Подписчики потока зеркала: только экраны сцены (см. StageConsumer)."""
+    return f"stage-{stage_id}-mirror"
 
 
 def session_group(session_id: int) -> str:

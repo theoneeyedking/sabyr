@@ -61,7 +61,8 @@ export async function api(key, method, path, body) {
  * и опрос раз в 2 с, пока сокет не поднимется. onLive(true|false) — для индикатора связи.
  */
 /** onMessage — остальные сообщения сервера (зеркало экрана добровольца); send() шлёт на сервер, если связь открыта. */
-export function subscribe(key, onState, onLive, onError, onMessage = () => {}) {
+// mirror: true — только экран сцены: ему идёт поток зеркала телефона (пульту и телефону ведущего он не нужен)
+export function subscribe(key, onState, onLive, onError, onMessage = () => {}, { mirror = false } = {}) {
   let code = null;
   let ws = null;
   let open = false;
@@ -84,7 +85,7 @@ export function subscribe(key, onState, onLive, onError, onMessage = () => {}) {
     if (stopped || !code) return;
     ws = new WebSocket(`${WS}/ws/stage/${encodeURIComponent(code)}`);
     // ключ — первым сообщением, не в адресе (адрес попадает в журналы)
-    ws.onopen = () => { ws.send(JSON.stringify({ auth: key })); open = true; attempt = 0; onLive(true); };
+    ws.onopen = () => { ws.send(JSON.stringify(mirror ? { auth: key, mirror: true } : { auth: key })); open = true; attempt = 0; onLive(true); };
     ws.onmessage = (ev) => {
       try {
         const m = JSON.parse(ev.data);

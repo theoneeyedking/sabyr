@@ -23,6 +23,7 @@ class _AuthFirst(JsonWebsocketConsumer):
 
     def receive_json(self, content, **kwargs):
         if self.group is None:
+            self.auth_message = content if isinstance(content, dict) else {}
             secret = content.get("auth") if isinstance(content, dict) else None
             if not isinstance(secret, str) or not self.authenticate(secret):
                 self.close(code=4403)
@@ -40,6 +41,8 @@ class _AuthFirst(JsonWebsocketConsumer):
     def disconnect(self, code):
         if self.group:
             async_to_sync(self.channel_layer.group_discard)(self.group, self.channel_name)
+        if getattr(self, "mirror_group", None):
+            async_to_sync(self.channel_layer.group_discard)(self.mirror_group, self.channel_name)
 
     def push(self, event):
         self.send_json(event["payload"])
@@ -57,7 +60,11 @@ class StageConsumer(_AuthFirst):
         self.join(services.stage_group(stage.id))
         self.stage_id = stage.id
         self.send_json({"type": "state", "state": services.stage_state(stage)})
-        services.request_mirror_snapshot(stage.id)   # экран открыли посреди показа — телефону прислать кадр целиком
+        if self.auth_message.get("mirror") is True:
+            # поток зеркала — только экрану сцены: пульту и телефону ведущего он не нужен, а весит много
+            self.mirror_group = services.mirror_group(stage.id)
+            async_to_sync(self.channel_layer.group_add)(self.mirror_group, self.channel_name)
+            services.request_mirror_snapshot(stage.id)   # экран открыли посреди показа — телефону прислать кадр целиком
         return True
 
     def after_auth(self, content: dict):
