@@ -5,15 +5,24 @@
 #
 # Адрес API вшивается в сборку (EXPO_PUBLIC_API_URL); на месте его можно сменить в скрытом демо-меню
 # (пять нажатий или долгое нажатие на логотип). Сборка идёт в копии mobile/ в ~/.cache/sabyr-android-build, рабочее
-# дерево не меняется. Первая сборка — около 8 минут и 3 ГБ (образ и кэш Gradle), повторные — 4–5 минут.
+# дерево не меняется. Первая сборка — около 8 минут и 4 ГБ (образ с NDK и кэш Gradle), повторные — 4–5 минут.
 # APK подписан отладочным ключом: ставится на телефон напрямую («Установка из неизвестных источников»).
 set -euo pipefail
 
 API_URL="${1:?укажите адрес стенда, например http://192.168.1.20:18080}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 B="${SABYR_APK_DIR:-$HOME/.cache/sabyr-android-build}"
-IMAGE="${ANDROID_IMAGE:-reactnativecommunity/react-native-android:latest}"
+BASE_IMAGE="${ANDROID_IMAGE:-reactnativecommunity/react-native-android:latest}"
+IMAGE=sabyr-android-builder
+NDK=27.1.12297006   # версия, которую требует React Native; в базовом образе её нет
 OUT="$ROOT/mobile/dist-android"
+
+# NDK (около 1 ГБ) ставится в образ один раз: иначе каждая сборка качала его заново,
+# и на слабом Wi-Fi площадки сборка зависала на загрузке.
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  echo "Первый запуск: собираю образ $IMAGE с NDK $NDK (один раз, около 1 ГБ загрузки)…"
+  printf 'FROM %s\nRUN yes | sdkmanager --install "ndk;%s" >/dev/null\n' "$BASE_IMAGE" "$NDK" | docker build -t "$IMAGE" -
+fi
 
 mkdir -p "$B/gradlehome" "$OUT"
 # копия без веб-сборки и без .env.local (секреты не должны попасть в сборку)
