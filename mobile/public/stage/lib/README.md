@@ -2,7 +2,7 @@
 
 | Файл | Откуда | Лицензия |
 |---|---|---|
-| `qrcode.js` | генератор QR | см. заголовок файла |
+| `qrcode.js` | QR Code Generator for JavaScript (Kazuhiko Arase) | MIT |
 | `rrweb-record.min.js` | `@rrweb/record@2.2.2`, `dist/record.umd.min.cjs` | MIT |
 | `rrweb.min.js`, `rrweb.min.css` | `rrweb@2.2.2`, `dist/rrweb.umd.min.cjs` и `dist/style.min.css` | MIT |
 
