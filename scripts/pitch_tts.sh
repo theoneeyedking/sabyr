@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Озвучка демо синтезатором речи. Два движка на выбор:
-#   ENGINE=silero (по умолчанию) — Silero v5 (github.com/snakers4/silero-models), голоса: xenia, kseniya, baya (женские),
+# Озвучка демо синтезатором речи. Три движка на выбор:
+#   ENGINE=qwen                  — Qwen3-TTS (Apache 2.0), нейросеть на видеокарте NVIDIA: самая естественная речь,
+#                                  ударения ставит сама. Голос диктора создаётся по описанию (INSTRUCT), не копия
+#                                  живого человека. Окружение и модели (~7 ГБ) — в ~/.cache/sabyr-tts, см. ниже.
+#   ENGINE=silero — Silero v5 (github.com/snakers4/silero-models), голоса: xenia, kseniya, baya (женские),
 #                                  aidar, eugene (мужские). Звучит естественнее. Модели — CC BY-NC (некоммерческое использование).
 #   ENGINE=piper                 — Piper, голоса: dmitri, denis, ruslan (мужские), irina (женский).
 # Движок ставится как Python-пакет внутри Docker-образа проекта (sabyr-backend), модели скачиваются во временную папку,
@@ -29,9 +32,10 @@ SILERO_MODEL="${SILERO_MODEL:-v5_6_ru}"
 MOOD="${MOOD:-friendly}"
 
 case "$ENGINE" in
+  qwen)   ALL_VOICES="narrator"; VOICE="${VOICE:-narrator}" ;;
   silero) ALL_VOICES="xenia kseniya baya aidar eugene"; VOICE="${VOICE:-eugene}" ;;
   piper)  ALL_VOICES="dmitri denis ruslan irina"; VOICE="${VOICE:-dmitri}" ;;
-  *) echo "Неизвестный движок: $ENGINE (нужен silero или piper)"; exit 1 ;;
+  *) echo "Неизвестный движок: $ENGINE (нужен qwen, silero или piper)"; exit 1 ;;
 esac
 
 fetch() {  # fetch <файл в $WORK> <адрес>
@@ -41,7 +45,9 @@ fetch() {  # fetch <файл в $WORK> <адрес>
   fi
 }
 fetch_voice() {
-  if [ "$ENGINE" = silero ]; then
+  if [ "$ENGINE" = qwen ]; then
+    return 0   # модели — в $QWEN_MODELS (скачиваются один раз, см. подсказку в run_synth)
+  elif [ "$ENGINE" = silero ]; then
     fetch "$SILERO_MODEL.pt" "https://models.silero.ai/models/tts/ru/$SILERO_MODEL.pt"
   else
     for ext in onnx onnx.json; do
@@ -164,6 +170,20 @@ for line in (work / "lines.tsv").read_text(encoding="utf-8").splitlines():
 PY
 
 run_synth() {
+  if [ "$ENGINE" = qwen ]; then
+    # Видеокарта нужна на самой машине (в Docker без NVIDIA Container Toolkit её не видно), поэтому — отдельное
+    # окружение Python. Подготовка один раз:
+    #   uv venv --python 3.12 ~/.cache/sabyr-tts/venv && VIRTUAL_ENV=~/.cache/sabyr-tts/venv uv pip install qwen-tts
+    #   hf download Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --local-dir ~/.cache/sabyr-tts/models/Qwen3-TTS-12Hz-1.7B-VoiceDesign
+    #   hf download Qwen/Qwen3-TTS-12Hz-0.6B-Base --local-dir ~/.cache/sabyr-tts/models/Qwen3-TTS-12Hz-0.6B-Base
+    local py="${QWEN_PY:-$HOME/.cache/sabyr-tts/venv/bin/python}" models="${QWEN_MODELS:-$HOME/.cache/sabyr-tts/models}"
+    [ -x "$py" ] || { echo "Нет окружения $py — см. подготовку в scripts/pitch_tts.sh (run_synth)"; exit 1; }
+    # образец голоса без VoiceDesign: scripts/pitch_voice_ref.mp3 — прежняя первая реплика демо (Silero, eugene)
+    export REF_AUDIO="${REF_AUDIO:-$ROOT/scripts/pitch_voice_ref.mp3}"
+    echo "Синтез Qwen3-TTS на видеокарте…"
+    "$py" "$ROOT/scripts/pitch_tts_qwen.py" "$WORK" "$models"
+    return
+  fi
   local pip="pip install -q --user --no-warn-script-location --disable-pip-version-check"
   local cmd
   if [ "$ENGINE" = silero ]; then
@@ -212,7 +232,11 @@ run_synth
 
 count=0
 while IFS=$'\t' read -r key _ _; do
-  ffmpeg -y -v error -i "$WORK/wav/$key.wav" -ac 1 -b:a 96k "$OUT/$key.mp3"
+  if [ "$ENGINE" = qwen ]; then   # громкость нейросети плавает от реплики к реплике — выравниваем
+    ffmpeg -y -v error -i "$WORK/wav/$key.wav" -af loudnorm=I=-18:TP=-1.5:LRA=11 -ar 44100 -ac 1 -b:a 128k "$OUT/$key.mp3"
+  else
+    ffmpeg -y -v error -i "$WORK/wav/$key.wav" -ac 1 -b:a 96k "$OUT/$key.mp3"
+  fi
   count=$((count + 1))
 done < "$WORK/lines.tsv"
 cp "$WORK/parts.json" "$OUT/parts.json"
