@@ -20,7 +20,8 @@ from assistant.reasons import humanize as humanize_reasons
 from bank.models import Account, Client, Transfer
 from ledgerclient import service as ledger
 from risk import services as risk
-from trusted.models import TrustedContact, TrustedRequest
+from trusted.contacts import active_contact
+from trusted.models import TrustedRequest
 
 from .schemes import SCHEMES, scheme_info
 
@@ -108,7 +109,7 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
             cooldown_until=now + timedelta(minutes=settings.SABYR["COOLDOWN_MINUTES"]) if result.level == "high" else None,
         )
         if result.level == "high":
-            contact = TrustedContact.objects.filter(client=client).first()
+            contact = active_contact(client)
             if contact:
                 TrustedRequest.objects.create(transfer=transfer, trusted=contact.trusted)
         if result.level != "low":
@@ -315,7 +316,7 @@ def create_trusted_request(client: Client, transfer_id) -> TrustedRequest:
         return existing
     if transfer.risk_level == "low":
         raise InterventionError("not_required", "Для этого перевода подтверждение не требуется", status=400)
-    contact = TrustedContact.objects.filter(client=client).first()
+    contact = active_contact(client)
     if contact is None:
         raise InterventionError("no_trusted_contact", "Доверенное лицо не привязано", status=400)
     return TrustedRequest.objects.create(transfer=transfer, trusted=contact.trusted)

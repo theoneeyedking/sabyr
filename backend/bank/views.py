@@ -6,6 +6,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from trusted import contacts
 from trusted.models import TrustedContact
 
 from sabyr.api import parse
@@ -15,13 +16,12 @@ from .models import Client, Transfer
 
 def client_json(c: Client) -> dict:
     acc = c.main_account
-    contact = TrustedContact.objects.select_related("trusted").filter(client=c).first()
+    contact = contacts.active_contact(c)
     return {
         "id": c.id, "full_name": c.full_name, "age": c.age, "lang": c.lang, "phone": c.phone,
         "bank": {"code": c.bank_id, "name": c.bank.name},
         "account": {"number": acc.number, "balance": str(acc.balance)} if acc else None,
-        "trusted_contact": {"name": contact.trusted.full_name, "relation": contact.relation,
-                            "phone": contact.trusted.phone} if contact else None,
+        "trusted_contact": contacts.contact_json(contact),
         "trusted_for": [x.client.full_name for x in TrustedContact.objects.select_related("client").filter(trusted=c)],
     }
 

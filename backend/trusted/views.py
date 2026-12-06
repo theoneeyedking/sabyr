@@ -9,7 +9,8 @@ from intervention import services
 from intervention.schemes import scheme_info
 from sabyr.api import lang_of, parse
 
-from .models import TrustedContact, TrustedRequest
+from . import contacts
+from .models import TrustedRequest
 
 
 def request_json(req: TrustedRequest, lang: str) -> dict:
@@ -74,15 +75,20 @@ def incoming(request):
 
 
 @extend_schema(summary="Моё доверенное лицо", tags=["trusted"], methods=["GET"], responses={200: OpenApiTypes.OBJECT})
-@extend_schema(summary="Привязать доверенное лицо по номеру телефона", tags=["trusted"], methods=["PUT"],
+@extend_schema(summary="Привязать доверенное лицо по номеру телефона (смена прежнего — через SABYR_TRUSTED_CHANGE_HOURS)", tags=["trusted"], methods=["PUT"],
                request=(_ContactIn := inline_serializer("TrustedContactIn", {"phone": serializers.CharField(max_length=32),
                                                              "relation": serializers.CharField(required=False, allow_blank=True, max_length=64)})),
                responses={200: OpenApiTypes.OBJECT})
-@extend_schema(summary="Отвязать доверенное лицо", tags=["trusted"], methods=["DELETE"], responses={204: None})
+@extend_schema(summary="Отвязать доверенное лицо (вступает в силу через SABYR_TRUSTED_CHANGE_HOURS)",
+               description="Свежую привязку (до 15 минут) отвязывает сразу. С ?cancel=1 — отменяет отложенную смену или "
+                           "отвязку.", tags=["trusted"], methods=["DELETE"], responses={204: None})
 @api_view(["GET", "PUT", "DELETE"])
 def contact(request):
     if request.method == "DELETE":
-        TrustedContact.objects.filter(client=request.user).delete()
+        if request.query_params.get("cancel"):
+            contacts.cancel_pending(request.user)
+        else:
+            contacts.remove(request.user)
         return Response(status=204)
     if request.method == "PUT":
         data = parse(_ContactIn, request.data)
@@ -91,7 +97,5 @@ def contact(request):
         trusted = Client.objects.filter(phone=phone).first()
         if trusted is None or trusted.id == request.user.id:
             raise services.InterventionError("trusted_not_found", "Клиент с таким номером не найден", status=404)
-        TrustedContact.objects.update_or_create(
-            client=request.user, defaults={"trusted": trusted, "relation": data.get("relation", "")})
-    c = TrustedContact.objects.select_related("trusted").filter(client=request.user).first()
-    return Response({"contact": {"name": c.trusted.full_name, "phone": c.trusted.phone, "relation": c.relation} if c else None})
+        contacts.change(request.user, trusted, data.get("relation", ""))
+    return Response({"contact": contacts.contact_json(contacts.active_contact(request.user))})

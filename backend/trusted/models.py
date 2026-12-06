@@ -8,6 +8,12 @@ class TrustedContact(models.Model):
     trusted = models.ForeignKey("bank.Client", on_delete=models.CASCADE, related_name="trusts_me")
     relation = models.CharField(max_length=32, blank=True)  # son, daughter, spouse…
     created_at = models.DateTimeField(auto_now_add=True)
+    # Смена или отвязка вступает в силу не сразу (trusted/contacts.py): мошенник не уговорит за один звонок
+    # убрать сына из доверенных или поставить вместо него сообщника. До pending_at действует прежний.
+    pending_trusted = models.ForeignKey("bank.Client", on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    pending_relation = models.CharField(max_length=32, blank=True)
+    pending_remove = models.BooleanField(default=False)
+    pending_at = models.DateTimeField(null=True, blank=True)
 
 
 class TrustedRequest(models.Model):

@@ -739,7 +739,8 @@ paths:
           description: ''
     put:
       operationId: trusted_contact_update
-      summary: Привязать доверенное лицо по номеру телефона
+      summary: Привязать доверенное лицо по номеру телефона (смена прежнего — через
+        SABYR_TRUSTED_CHANGE_HOURS)
       tags:
       - trusted
       requestBody:
@@ -766,7 +767,9 @@ paths:
           description: ''
     delete:
       operationId: trusted_contact_destroy
-      summary: Отвязать доверенное лицо
+      description: Свежую привязку (до 15 минут) отвязывает сразу. С ?cancel=1 — отменяет
+        отложенную смену или отвязку.
+      summary: Отвязать доверенное лицо (вступает в силу через SABYR_TRUSTED_CHANGE_HOURS)
       tags:
       - trusted
       security:
