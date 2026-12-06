@@ -137,12 +137,31 @@ class _Metered(LLMProvider):
         self.inner, self.name = inner, inner.name
 
     def generate(self, system, messages, **kwargs):
-        _spend_daily_quota()
-        return self.inner.generate(system, messages, **kwargs)
+        _check_daily_quota()
+        try:
+            return self.inner.generate(system, messages, **kwargs)
+        finally:
+            _count_call()   # и неудачный запрос тратит лимит ключа
 
 
-def _spend_daily_quota() -> None:
-    """Учитывает один запрос к LLM за сегодня; если лимит исчерпан — LLMUnavailable."""
+def _check_daily_quota() -> None:
+    """Лимит исчерпан — LLMUnavailable. Только чтение: строку счётчика не блокируем.
+
+    Раньше счётчик увеличивался до запроса, и строка оставалась заблокированной до конца транзакции —
+    то есть на всё время ответа модели (до 12 с): остальные запросы к LLM в эти секунды стояли в очереди.
+    Теперь строка занята лишь миг между увеличением и коммитом; цена — при одновременных запросах лимит
+    может быть превышен на один-два вызова, для страховочного суточного лимита это допустимо.
+    """
+    from django.utils import timezone
+
+    from .models import LLMUsage
+
+    calls = LLMUsage.objects.filter(day=timezone.localdate()).values_list("calls", flat=True).first() or 0
+    if calls >= settings.LLM_DAILY_LIMIT:
+        raise LLMUnavailable("суточный лимит запросов к LLM исчерпан")
+
+
+def _count_call() -> None:
     from django.db.models import F
     from django.utils import timezone
 
@@ -150,10 +169,7 @@ def _spend_daily_quota() -> None:
 
     today = timezone.localdate()
     LLMUsage.objects.get_or_create(day=today)
-    # одно атомарное обновление: два одновременных запроса не превысят лимит
-    spent = LLMUsage.objects.filter(day=today, calls__lt=settings.LLM_DAILY_LIMIT).update(calls=F("calls") + 1)
-    if not spent:
-        raise LLMUnavailable("суточный лимит запросов к LLM исчерпан")
+    LLMUsage.objects.filter(day=today).update(calls=F("calls") + 1)
 
 
 _blocked: ContextVar[str] = ContextVar("llm_blocked", default="")
