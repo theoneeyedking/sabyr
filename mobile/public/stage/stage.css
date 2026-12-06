@@ -131,3 +131,14 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .control .checks li.ok > b { background: var(--low-soft); color: #0C7A68; }
 .control .checks li.warn > b { background: var(--medium-soft); color: #8A5A00; }
 .control .checks li.fail > b { background: var(--high-soft); color: #A4461C; }
+
+/* Живая копия экрана добровольца */
+.mirror { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mirror-phone { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
+.mirror-screen { position: relative; overflow: hidden; background: #F4F2EC; border: 1vh solid #05070B; border-radius: 3.2vh;
+  box-shadow: 0 0 0 .25vh rgba(255,255,255,.18), 0 2.4vh 6vh rgba(0,0,0,.5); }
+.mirror-screen .replayer-wrapper { transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+.mirror-screen iframe { border: 0; display: block; pointer-events: none; background: #F4F2EC; }
+.mirror-screen .replayer-mouse { display: none; }
+.mirror-screen .replayer-mouse.touch-device.touch-active { display: block; border-color: var(--accent-glow); }
+.live-grid.mirroring { grid-template-columns: 1fr 1.25fr 1fr; }

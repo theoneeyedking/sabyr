@@ -6,7 +6,9 @@
 <title>Sabyr — экран сцены</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="lib/rrweb.min.css">
 <script src="lib/qrcode.js"></script>
+<script src="lib/rrweb.min.js"></script>
 </head>
 <body class="screen">
 <header>
@@ -31,8 +33,12 @@
 
 <section class="live-grid hidden" id="live-view">
   <div class="panel">
-    <h2>Телефон Гульнары</h2>
+    <h2 id="phone-title">Телефон Гульнары</h2>
     <span class="pill" id="call">Звонка нет</span>
+    <!-- Живая копия экрана добровольца: изменения разметки с его телефона (rrweb), не видео -->
+    <div class="mirror hidden" id="mirror">
+      <div class="mirror-phone" id="mirror-phone"><div class="mirror-screen" id="mirror-root"></div></div>
+    </div>
     <div id="transfer-empty" class="muted">Ждём, пока она начнёт перевод…</div>
     <div id="transfer" class="hidden">
       <div class="amount" id="amount"></div>
@@ -99,17 +105,86 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const key = stageKey();
+let sub = null;
 let state = null;
 let qrFor = '';
 
 if (!key) {
   $('liveText').textContent = 'нет ключа ведущего — откройте экран с пульта';
 } else {
-  subscribe(key, (st) => { state = st; render(); }, (live) => {
+  sub = subscribe(key, (st) => { state = st; render(); }, (live) => {
     $('live').classList.toggle('on', live);
     $('liveText').textContent = live ? 'в эфире' : 'переподключаемся…';
-  }, (e) => { $('liveText').textContent = e.message; });
+  }, (e) => { $('liveText').textContent = e.message; }, (m) => { if (m.type === 'mirror') onMirror(m); });
+  // зеркала ещё нет (телефон открыли раньше экрана, связь моргнула) — попросить кадр целиком
+  setInterval(() => { if (state?.pinned && playerSession !== state.pinned.id) sub.send({ type: 'mirror-refresh' }); }, 4000);
 }
+
+// --------------------------------------------------------------- зеркало экрана добровольца
+let player = null;
+let playerSession = null;
+const LAG_MS = 400;   // запас на неровную сеть: кадры проигрываются с этой задержкой
+
+function stopMirror() {
+  try { player?.destroy(); } catch { /* уже разобран */ }
+  player = null;
+  playerSession = null;
+  $('mirror-root').innerHTML = '';
+  showMirror(false);
+}
+
+function showMirror(on) {
+  $('mirror').classList.toggle('hidden', !on);
+  $('live-view').classList.toggle('mirroring', on);
+  $('phone-title').textContent = on ? 'Телефон Гульнары — вживую' : 'Телефон Гульнары';
+  if (state) render();
+}
+
+function fitMirror(w, h) {
+  const box = $('mirror-phone');
+  const frame = $('mirror-root');
+  const border = 2 * Math.round(window.innerHeight / 100);   // рамка телефона — 1vh с каждой стороны
+  const scale = Math.max(0.1, Math.min((box.clientWidth - border) / w, (box.clientHeight - border) / h));
+  // box-sizing: border-box — рамка входит в размер, иначе экран телефона обрезается справа и снизу
+  frame.style.width = `${Math.round(w * scale) + border}px`;
+  frame.style.height = `${Math.round(h * scale) + border}px`;
+  const wrapper = frame.querySelector('.replayer-wrapper');
+  if (wrapper) wrapper.style.transform = `scale(${scale})`;
+  frame.dataset.w = w;
+  frame.dataset.h = h;
+}
+
+function startPlayer(meta, sessionId) {
+  stopMirror();
+  if (typeof rrweb === 'undefined') return;
+  player = new rrweb.Replayer([], {
+    root: $('mirror-root'), liveMode: true, mouseTail: false, showWarning: false, triggerFocus: false,
+    UNSAFE_replayCanvas: false,
+  });
+  player.on('resize', (d) => fitMirror(d.width, d.height));
+  // часы телефона и ноутбука могут расходиться — отсчёт от времени самого телефона
+  player.startLive(meta.timestamp - LAG_MS);
+  player.addEvent(meta);
+  playerSession = sessionId;
+  showMirror(true);
+  fitMirror(meta.data.width, meta.data.height);
+}
+
+function onMirror(m) {
+  const p = state?.pinned;
+  if (!p || m.session_id !== p.id || !Array.isArray(m.events)) return;
+  for (const e of m.events) {
+    if (e.type === 4) startPlayer(e, p.id);          // Meta: начало записи или кадр целиком
+    else if (player && playerSession === p.id) {
+      try { player.addEvent(e); } catch { /* битое событие пропускаем, следующий кадр целиком всё поправит */ }
+    }
+  }
+}
+
+window.addEventListener('resize', () => {
+  const f = $('mirror-root');
+  if (player && f.dataset.w) fitMirror(Number(f.dataset.w), Number(f.dataset.h));
+});
 
 const LEVEL_COLOR = { low: 'var(--low)', medium: 'var(--medium)', high: 'var(--high)' };
 
@@ -145,6 +220,7 @@ function render() {
   }
   const p = state.pinned;
   const act = p?.second_act;
+  if (playerSession && (!p || p.id !== playerSession)) stopMirror();   // на пульте выбрали другую сессию или сброс
   $('idle').classList.toggle('hidden', !!p);
   $('live-view').classList.toggle('hidden', !p || !!act);
   $('act2').classList.toggle('hidden', !act);
@@ -161,8 +237,9 @@ function render() {
   $('trusted-name').textContent = p.trusted.name.split(' ')[0];
 
   const t = p.transfer;
-  $('transfer').classList.toggle('hidden', !t);
-  $('transfer-empty').classList.toggle('hidden', !!t);
+  const mirroring = !!player && playerSession === p.id;
+  $('transfer').classList.toggle('hidden', !t || mirroring);
+  $('transfer-empty').classList.toggle('hidden', !!t || mirroring);
   if (t) {
     $('amount').textContent = money(t.amount);
     $('to').textContent = `→ ${t.recipient.name}, ${t.recipient.bank}`;

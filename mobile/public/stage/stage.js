@@ -60,7 +60,8 @@ export async function api(key, method, path, body) {
  * Подписка на состояние сцены: сначала GET, потом WebSocket; при обрыве — переподключение (1→8 с)
  * и опрос раз в 2 с, пока сокет не поднимется. onLive(true|false) — для индикатора связи.
  */
-export function subscribe(key, onState, onLive, onError) {
+/** onMessage — остальные сообщения сервера (зеркало экрана добровольца); send() шлёт на сервер, если связь открыта. */
+export function subscribe(key, onState, onLive, onError, onMessage = () => {}) {
   let code = null;
   let ws = null;
   let open = false;
@@ -88,6 +89,7 @@ export function subscribe(key, onState, onLive, onError) {
       try {
         const m = JSON.parse(ev.data);
         if (m.type === 'state') onState(m.state);
+        else onMessage(m);
       } catch { /* мусор не показываем */ }
     };
     ws.onclose = (ev) => {
@@ -107,6 +109,7 @@ export function subscribe(key, onState, onLive, onError) {
 
   return {
     code: () => code,
+    send(msg) { if (ws && open && ws.readyState === 1) ws.send(JSON.stringify(msg)); },
     refresh: pull,
     stop() { stopped = true; clearInterval(poll); if (ws) { ws.onclose = null; ws.close(); } },
   };
