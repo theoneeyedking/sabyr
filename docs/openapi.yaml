@@ -1380,7 +1380,7 @@ components:
           maxLength: 32
         relation:
           type: string
-          maxLength: 64
+          maxLength: 32
       required:
       - phone
     TrustedDecisionEnum:

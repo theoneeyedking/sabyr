@@ -29,3 +29,8 @@ def test_login_garbage_is_400(db, body):
 def test_history_limit_is_clamped(gulnara):
     assert gulnara.get("/api/transfers/history?limit=0").status_code == 200
     assert len(gulnara.get("/api/transfers/history?limit=100000").json()["items"]) <= 100
+
+
+def test_long_relation_is_400_not_500(gulnara):
+    r = gulnara.put("/api/trusted/contact", {"phone": "+77001234567", "relation": "x" * 40}, format="json")
+    assert r.status_code == 400

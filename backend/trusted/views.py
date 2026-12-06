@@ -77,7 +77,7 @@ def incoming(request):
 @extend_schema(summary="Моё доверенное лицо", tags=["trusted"], methods=["GET"], responses={200: OpenApiTypes.OBJECT})
 @extend_schema(summary="Привязать доверенное лицо по номеру телефона (смена прежнего — через SABYR_TRUSTED_CHANGE_HOURS)", tags=["trusted"], methods=["PUT"],
                request=(_ContactIn := inline_serializer("TrustedContactIn", {"phone": serializers.CharField(max_length=32),
-                                                             "relation": serializers.CharField(required=False, allow_blank=True, max_length=64)})),
+                                                             "relation": serializers.CharField(required=False, allow_blank=True, max_length=32)})),
                responses={200: OpenApiTypes.OBJECT})
 @extend_schema(summary="Отвязать доверенное лицо (вступает в силу через SABYR_TRUSTED_CHANGE_HOURS)",
                description="Свежую привязку (до 15 минут) отвязывает сразу. С ?cancel=1 — отменяет отложенную смену или "
