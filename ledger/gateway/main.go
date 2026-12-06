@@ -26,7 +26,9 @@ import (
 	"github.com/hyperledger/fabric-gateway/pkg/hash"
 	"github.com/hyperledger/fabric-gateway/pkg/identity"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/status"
 )
 
@@ -80,10 +82,22 @@ func connect(code string, org int, defaultPort string) (*bank, error) {
 	if !pool.AppendCertsFromPEM(tlsPEM) {
 		return nil, errors.New("не удалось разобрать TLS-сертификат пира")
 	}
-	conn, err := grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewClientTLSFromCert(pool, peerHost)))
+	// Если шлюз стартовал раньше пира (после перезагрузки или make demo-start), gRPC по умолчанию ждёт
+	// до 2 минут перед новой попыткой — первый запрос банка в это окно падал по таймауту 5 с.
+	// Поэтому паузы между попытками не дольше 3 с, а пинг раз в 90 с (пир принимает не чаще раза
+	// в 60 с) не даёт простаивающему соединению тихо умереть.
+	conn, err := grpc.NewClient(endpoint,
+		grpc.WithTransportCredentials(credentials.NewClientTLSFromCert(pool, peerHost)),
+		grpc.WithConnectParams(grpc.ConnectParams{
+			Backoff:           backoff.Config{BaseDelay: 500 * time.Millisecond, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 3 * time.Second},
+			MinConnectTimeout: 5 * time.Second,
+		}),
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 90 * time.Second, Timeout: 20 * time.Second, PermitWithoutStream: true}),
+	)
 	if err != nil {
 		return nil, err
 	}
+	conn.Connect() // соединяться сразу, а не при первом запросе
 	certPEM, err := firstFile(filepath.Join(userMSP, "signcerts"))
 	if err != nil {
 		return nil, fmt.Errorf("сертификат пользователя: %w", err)
