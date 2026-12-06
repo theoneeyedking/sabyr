@@ -14,7 +14,7 @@ import { colors, font, fonts, radius, space, noOutline } from '../theme';
 export function DemoMenuScreen({ navigation }: ScreenProps<'DemoMenu'>) {
   const {
     t, lang, demo, setDemo, apiUrl, setApiUrl, device, refreshDevice, currentSignals, token,
-    prefillAccount, setPrefillAccount, stage, stageError, joinStage,
+    prefillAccount, setPrefillAccount, stage, stageError, joinStage, stageEnded, leaveStageDevice,
   } = useApp();
   const [stageCode, setStageCode] = useState('');
   const [stageNote, setStageNote] = useState<string | null>(null);
@@ -105,6 +105,12 @@ export function DemoMenuScreen({ navigation }: ScreenProps<'DemoMenu'>) {
         ) : null}
         {stage?.role === 'client' ? (
           <Body soft style={styles.small} testID="stage-joined">{t('demo.stageIn', { id: String(stage.sessionId) })}</Body>
+        ) : null}
+        {stageEnded && !token ? (
+          <Button
+            label={t('demo.stageLeave')} variant="ghost" testID="stage-leave"
+            onPress={() => { leaveStageDevice(); navigation.goBack(); }}
+          />
         ) : null}
       </Card>
 

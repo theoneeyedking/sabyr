@@ -51,6 +51,11 @@
   </div>
 
   <div class="panel">
+    <!-- Пока на проекторе зеркало телефона, крупный риск и схема — здесь: на копии экрана их не разглядеть из зала -->
+    <div class="risk-head hidden" id="risk-head">
+      <span class="rh-score" id="rh-score"></span>
+      <div class="rh-text"><div class="rh-level" id="rh-level"></div><div class="rh-meta" id="rh-meta"></div></div>
+    </div>
     <h2>Почему Sabyr насторожился</h2>
     <ul class="reasons" id="reasons"><li class="muted" style="padding:0">Появятся, как только она начнёт перевод</li></ul>
     <h2 style="margin-top:1.4vh">ИИ-помощник</h2>
@@ -120,7 +125,7 @@ if (!key) {
   sub = subscribe(key, (st) => { state = st; render(); }, (live) => {
     $('live').classList.toggle('on', live);
     $('liveText').textContent = live ? 'в эфире' : 'переподключаемся…';
-  }, (e) => { $('liveText').textContent = e.message; }, (m) => { if (m.type === 'mirror') onMirror(m); });
+  }, (e) => { $('liveText').textContent = e.message; }, (m) => { if (m.type === 'mirror') onMirror(m); }, { mirror: true });
   // зеркала ещё нет (телефон открыли раньше экрана, связь моргнула) — попросить кадр целиком
   setInterval(() => { if (state?.pinned && playerSession !== state.pinned.id) sub.send({ type: 'mirror-refresh' }); }, 4000);
 }
@@ -245,6 +250,7 @@ function render() {
   const mirroring = !!player && playerSession === p.id;
   $('transfer').classList.toggle('hidden', !t || mirroring);
   $('transfer-empty').classList.toggle('hidden', !!t || mirroring);
+  $('risk-head').classList.toggle('hidden', !t || !mirroring);
   if (t) {
     $('amount').textContent = money(t.amount);
     $('to').textContent = `→ ${t.recipient.name}, ${t.recipient.bank}`;
@@ -255,6 +261,10 @@ function render() {
     $('bar').style.width = `${t.risk.score || 0}%`;
     $('bar').style.background = LEVEL_COLOR[t.risk.level] || '#fff';
     $('scheme').textContent = t.risk.scheme ? `Похоже на схему: ${t.risk.scheme.title}` : '';
+    $('rh-score').textContent = t.risk.score ?? '—';
+    $('rh-score').style.color = LEVEL_COLOR[t.risk.level] || '#fff';
+    $('rh-level').textContent = `Риск ${(LEVEL_LABEL[t.risk.level] || '').toLowerCase()} · ${money(t.amount)}`;
+    $('rh-meta').textContent = t.risk.scheme ? `Похоже на схему «${t.risk.scheme.title}»` : (STATUS_LABEL[t.status] || '');
     $('reasons').innerHTML = t.risk.reasons.length
       ? t.risk.reasons.map((r) => `<li>${esc(r.ru)}${r.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')
       : '<li class="muted" style="padding:0">Риск низкий — перевод проходит</li>';
@@ -285,7 +295,11 @@ function render() {
     if (proofFor !== proofUrl) { proofFor = proofUrl; $('proof-code').innerHTML = qrSvg(proofUrl); }
   }
   $('flag').classList.toggle('hidden', !led.flagged);
-  $('flag').textContent = `Счёт мошенника помечен — его видят все банки консорциума (хэш ${led.account_hash.slice(0, 12)}…)`;
+  // «видят все банки» — только когда отметка уже в блоке; до этого честно: записываем
+  const inBlock = !(led.flags || []).length || led.flags.some((f) => f.status === 'done');
+  $('flag').textContent = inBlock
+    ? `Счёт мошенника помечен — его видят все банки консорциума (хэш ${led.account_hash.slice(0, 12)}…)`
+    : `Помечаем счёт мошенника — записываем в общий реестр банков… (хэш ${led.account_hash.slice(0, 12)}…)`;
   tick();
 }
 

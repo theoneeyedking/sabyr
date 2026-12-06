@@ -14,7 +14,10 @@ import {
   newDeviceId, parseAppLink, parseStageLink, reconnectDelay, resolveOrigin, wsUrl, type StageInfo, type StageLink,
 } from '../lib/stage';
 
-const KEYS = { apiUrl: 'sabyr.apiUrl', token: 'sabyr.token', lang: 'sabyr.lang', stage: 'sabyr.stage', device: 'sabyr.device' };
+const KEYS = { apiUrl: 'sabyr.apiUrl', token: 'sabyr.token', lang: 'sabyr.lang', stage: 'sabyr.stage', device: 'sabyr.device',
+  stageAt: 'sabyr.stageAt' };
+/** Сколько телефон после входа по QR сцены считается телефоном зрителя: список героев на входе ему не показываем. */
+const STAGE_DEVICE_MS = 12 * 60 * 60 * 1000;
 
 const webOrigin = Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : undefined;
 export const DEFAULT_API_URL = resolveOrigin(defaultApiUrl(Platform.OS, process.env.EXPO_PUBLIC_API_URL), webOrigin);
@@ -51,6 +54,8 @@ type AppContextValue = {
   stageEnded: boolean;
   /** Код ошибки входа по ссылке демо (stage_not_found, stage_full, network…). */
   stageError: string | null;
+  /** Снять отметку «телефон зрителя»: снова показать список демо-пользователей (демо-меню). */
+  leaveStageDevice: () => void;
   /** Растёт при событии «изменилось» с сервера — экраны могут обновиться сразу, не дожидаясь опроса. */
   stageTick: number;
   /** Войти в живое демо по коду сцены (телефон команды с приложением). false — не вышло, причина в stageError. */
@@ -91,6 +96,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   /** Вход по ссылке из QR: доброволец получает свежую демо-сессию, ведущий — доверенное лицо текущей сессии. */
   async function enterStage(link: StageLink, base: string, uiLang: Lang): Promise<boolean> {
     const anon = createApi({ baseUrl: base, token: null, lang: uiLang });
+    // Запоминаем, что это телефон зрителя: после сброса демо или обновления страницы он не увидит на входе
+    // исходных героев (вход под ними менял бы данные, которые наследуют копии сессий)
+    void AsyncStorage.setItem(KEYS.stageAt, String(Date.now())).catch(() => {});
     try {
       if (link.kind === 'join') {
         let device = await AsyncStorage.getItem(KEYS.device).catch(() => null);
@@ -168,7 +176,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await enterStage(appLink.link, appBase, savedLang ?? 'ru');
           return;
         }
-        const savedStage = await AsyncStorage.getItem(KEYS.stage);
+        const [[, savedStage], [, stageAt]] = await AsyncStorage.multiGet([KEYS.stage, KEYS.stageAt]);
+        const stageDevice = !!stageAt && Date.now() - Number(stageAt) < STAGE_DEVICE_MS;
         if (tok) {
           try {
             const me = await createApi({ baseUrl: base, token: tok, lang: savedLang ?? 'kz' }).me();
@@ -183,11 +192,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               // копии демо-сессии удалены сбросом, пока страница была закрыта
               await AsyncStorage.removeItem(KEYS.stage);
               setStageEnded(true);
+            } else if (stageDevice) {
+              setStageEnded(true);
             }
           }
         } else if (savedStage) {
           const st = JSON.parse(savedStage) as StageInfo;
           if (st.role === 'trusted') setStage(st);   // ведущий ждёт, пока доброволец войдёт по QR
+          else if (stageDevice) setStageEnded(true);
+        } else if (stageDevice) {
+          setStageEnded(true);   // демо сбросили, а зритель обновил страницу
         }
       } catch {
         // хранилище недоступно — работаем с настройками по умолчанию
@@ -353,6 +367,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiUrl, lang, setApiUrl]);
 
+  const leaveStageDevice = useCallback(() => {
+    setStageEnded(false);
+    setStageError(null);
+    void AsyncStorage.removeItem(KEYS.stageAt).catch(() => {});
+  }, []);
+
   const joinStage = useCallback(async (code: string) => {
     setStageEnded(false);
     setStageError(null);
@@ -421,7 +441,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value: AppContextValue = {
     ready, api, apiUrl, setApiUrl, token, client, setClient, login, logout, refreshMe,
     lang, setLang, t, describeError, demo, setDemo, device, refreshDevice, currentSignals,
-    prefillAccount, setPrefillAccount, stage, stageEnded, stageError, stageTick, joinStage,
+    prefillAccount, setPrefillAccount, stage, stageEnded, stageError, stageTick, joinStage, leaveStageDevice,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

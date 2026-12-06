@@ -150,3 +150,10 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .proof-code svg { width: 100%; height: 100%; display: block; }
 .proof-qr b { display: block; font-size: 2.5vh; font-weight: 800; color: var(--accent-glow); margin-bottom: .4vh; }
 .proof-qr span { font-size: 1.9vh; line-height: 1.35; color: rgba(255,255,255,.8); }
+
+/* крупный риск над причинами — пока на проекторе зеркало телефона */
+.risk-head { display: flex; align-items: center; gap: 1.4vw; margin: -.4vh 0 2vh; padding: 1.4vh 1.4vw;
+  border-radius: 2vh; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.risk-head .rh-score { font-size: 10vh; font-weight: 800; line-height: .85; letter-spacing: -.04em; }
+.risk-head .rh-level { font-size: 2.8vh; font-weight: 700; }
+.risk-head .rh-meta { font-size: 2.2vh; color: rgba(255,255,255,.75); margin-top: .5vh; }
