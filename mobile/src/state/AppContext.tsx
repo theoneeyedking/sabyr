@@ -8,6 +8,7 @@ import { ApiError, createApi, type Api } from '../api/client';
 import type { Client, Lang } from '../api/types';
 import { errorText, translate, type Translate } from '../i18n';
 import { defaultApiUrl } from '../lib/config';
+import { createMirror } from '../lib/mirror';
 import { mergeSignals, sessionSeconds, type DemoToggles, type TransferSignals } from '../lib/signals';
 import {
   newDeviceId, parseAppLink, parseStageLink, reconnectDelay, resolveOrigin, wsUrl, type StageInfo, type StageLink,
@@ -251,6 +252,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const path = stageRole === 'client' ? '/ws/demo' : `/ws/stage/${encodeURIComponent(stageCode)}`;
     // токен или ключ ведущего — первым сообщением, не в адресе (адрес попадает в журналы прокси и сервера)
     const secret = stageRole === 'client' ? token ?? '' : stageKey ?? '';
+    // Зеркало экрана добровольца на экран сцены: только веб, включает и выключает сервер (сессия «на экране»)
+    const mirror = stageRole === 'client' && Platform.OS === 'web'
+      ? createMirror((events) => {
+        if (!ws || !open || ws.readyState !== 1) return false;
+        ws.send(JSON.stringify({ type: 'mirror', events }));
+        return true;
+      })
+      : null;
 
     const onTrustedState = (pinnedId: number | null) => {
       if (pinnedId === null) {
@@ -263,7 +272,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const onMessage = (raw: string) => {
-      let m: { type?: string; on_call?: boolean; state?: { pinned?: { id: number } | null } };
+      let m: { type?: string; on?: boolean; on_call?: boolean; state?: { pinned?: { id: number } | null } };
       try {
         m = JSON.parse(raw);
       } catch {
@@ -272,6 +281,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (m.type === 'signals') setDemo((d) => ({ ...d, onCall: !!m.on_call }));
       else if (m.type === 'changed') setStageTick((x) => x + 1);
       else if (m.type === 'ended') endStage();
+      else if (m.type === 'mirror') void (m.on ? mirror?.start() : mirror?.stop());
+      else if (m.type === 'mirror-refresh') mirror?.snapshot();
       else if (m.type === 'state' && stageRole === 'trusted') onTrustedState(m.state?.pinned?.id ?? null);
     };
 
@@ -314,6 +325,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       alive = false;
+      mirror?.stop();
       clearInterval(poll);
       if (timer) clearTimeout(timer);
       if (ws) {
