@@ -60,6 +60,19 @@ export function TrustedScreen({ navigation }: ScreenProps<'Trusted'>) {
     }
   };
 
+  const cancelChange = async () => {
+    setSaving('remove');
+    setContactError(null);
+    try {
+      await api.cancelContactChange();
+      await refreshMe();
+    } catch (e) {
+      setContactError(describeError(e));
+    } finally {
+      setSaving(null);
+    }
+  };
+
   const load = useCallback(async () => {
     try {
       setItems(await api.incoming());
@@ -208,6 +221,22 @@ export function TrustedScreen({ navigation }: ScreenProps<'Trusted'>) {
               </View>
             </View>
             <Body soft style={styles.small}>{t('trusted.mineHint')}</Body>
+            {contact.pending ? (
+              <View style={styles.pending} testID="my-trusted-pending">
+                <Text style={styles.pendingText}>
+                  {contact.pending.action === 'remove'
+                    ? t('trusted.pendingRemove', { when: formatDateTime(contact.pending.effective_at) })
+                    : t('trusted.pendingChange', { name: contact.pending.name, when: formatDateTime(contact.pending.effective_at) })}
+                </Text>
+                <Text style={styles.pendingNote}>{t('trusted.pendingWhy')}</Text>
+                <PressableScale
+                  onPress={() => void cancelChange()} disabled={saving != null} style={styles.link}
+                  accessibilityRole="button" testID="my-trusted-cancel-change"
+                >
+                  <Text style={styles.linkText}>{t('trusted.pendingCancel')}</Text>
+                </PressableScale>
+              </View>
+            ) : null}
             <Button
               label={t('trusted.call')} variant="secondary" icon="phone" onPress={() => callNumber(contact.phone)}
               testID="my-trusted-call"
@@ -311,6 +340,9 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: fonts.semibold, fontSize: font.small + 1, color: colors.primary },
   chipTextOn: { color: colors.onPrimary },
   links: { flexDirection: 'row', justifyContent: 'center', gap: space.lg },
+  pending: { backgroundColor: colors.mediumSoft, borderRadius: radius.card, padding: space.md, gap: space.xs },
+  pendingText: { fontFamily: fonts.semibold, fontSize: font.small + 1, lineHeight: 23, color: colors.medium },
+  pendingNote: { fontFamily: fonts.regular, fontSize: font.small, lineHeight: 21, color: colors.inkSoft },
   link: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space.sm },
   linkText: { fontFamily: fonts.semibold, fontSize: font.small + 1, color: colors.primary },
   linkSoft: { color: colors.inkSoft },

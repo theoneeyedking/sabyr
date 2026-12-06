@@ -14,7 +14,11 @@ export type Client = {
   phone: string;
   bank: { code: string; name: string };
   account: { number: string; balance: string } | null;
-  trusted_contact: { name: string; relation: string; phone: string } | null;
+  trusted_contact: {
+    name: string; relation: string; phone: string;
+    /** смена или отвязка ждёт 24 часа; до этого действует прежнее доверенное лицо */
+    pending?: { action: 'change' | 'remove'; effective_at: string; name: string; phone: string } | null;
+  } | null;
   trusted_for: string[];
 };
 

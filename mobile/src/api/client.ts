@@ -101,6 +101,7 @@ export function createApi(cfg: ApiConfig) {
     setContact: (phone: string, relation: string) =>
       request<{ contact: Client['trusted_contact'] }>(cfg, 'PUT', '/api/trusted/contact', { phone, relation }),
     removeContact: () => request<void>(cfg, 'DELETE', '/api/trusted/contact'),
+    cancelContactChange: () => request<void>(cfg, 'DELETE', '/api/trusted/contact?cancel=1'),
     askTrusted: (transferId: string) =>
       request<IncomingRequest>(cfg, 'POST', '/api/trusted/request', { transfer_id: transferId }),
     // живое демо на сцене
