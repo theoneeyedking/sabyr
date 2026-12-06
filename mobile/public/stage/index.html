@@ -66,6 +66,10 @@
     <h2 style="margin-top:1.2vh">Межбанковский реестр</h2>
     <div class="flag hidden" id="flag"></div>
     <ul class="records" id="records"></ul>
+    <div class="proof-qr hidden" id="proof">
+      <div class="proof-code" id="proof-code"></div>
+      <div><b>Проверьте сами</b><span>Квитанция из реестра: наведите камеру — и попробуйте её подделать</span></div>
+    </div>
   </div>
 </section>
 <!-- Второй акт: клиент другого банка переводит на тот же счёт — отметка приходит из реестра -->
@@ -100,7 +104,7 @@
 
 <script type="module">
 import {
-  LEDGER_LABEL, LEVEL_LABEL, STATUS_LABEL, TRUSTED_LABEL, esc, joinUrl, joinUrlIsLocal, money, qrSvg, stageKey, subscribe,
+  LEDGER_LABEL, LEVEL_LABEL, appBase, STATUS_LABEL, TRUSTED_LABEL, esc, joinUrl, joinUrlIsLocal, money, qrSvg, stageKey, subscribe,
 } from './stage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -108,6 +112,7 @@ const key = stageKey();
 let sub = null;
 let state = null;
 let qrFor = '';
+let proofFor = '';
 
 if (!key) {
   $('liveText').textContent = 'нет ключа ведущего — откройте экран с пульта';
@@ -272,6 +277,13 @@ function render() {
     + `<span class="muted">${r.status === 'done' ? 'записано' : r.status === 'failed' ? 'ошибка' : 'пишем…'}</span>`
     + `<code>${r.tx_id ? `tx ${esc(r.tx_id.slice(0, 16))}…` : `перевод ${esc(r.transfer_hash.slice(0, 16))}…`}</code></li>`).join('')
     || '<li class="muted">Записей пока нет</li>';
+  // квитанция для зала: как только первая запись легла в блок
+  const done = led.records.find((r) => r.status === 'done');
+  $('proof').classList.toggle('hidden', !done);
+  if (done) {
+    const proofUrl = `${appBase(state)}/stage/proof.html?h=${done.transfer_hash}`;
+    if (proofFor !== proofUrl) { proofFor = proofUrl; $('proof-code').innerHTML = qrSvg(proofUrl); }
+  }
   $('flag').classList.toggle('hidden', !led.flagged);
   $('flag').textContent = `Счёт мошенника помечен — его видят все банки консорциума (хэш ${led.account_hash.slice(0, 12)}…)`;
   tick();

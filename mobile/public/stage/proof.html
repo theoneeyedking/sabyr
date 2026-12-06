@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#091A2E">
+<title>Sabyr — квитанция из реестра</title>
+<link rel="stylesheet" href="stage.css">
+<style>
+  /* Квитанция открывается на телефоне зрителя по QR с экрана сцены */
+  body.proof { background: var(--primary-deep); color: #fff; min-height: 100vh; padding: max(20px, env(safe-area-inset-top)) 18px 40px; }
+  .proof main { max-width: 520px; margin: 0 auto; display: grid; gap: 14px; }
+  .proof .brand { font-size: 22px; }
+  .proof .brand small { font-size: 14px; }
+  .p-card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.09); border-radius: var(--radius); padding: 18px; }
+  .p-card h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.55); font-weight: 600; }
+  .verdict { display: grid; grid-template-columns: 52px 1fr; gap: 14px; align-items: center; }
+  .verdict .mark { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; font-weight: 800; }
+  .verdict.ok .mark { background: var(--accent); box-shadow: 0 0 0 6px rgba(79,214,187,.18); }
+  .verdict.bad .mark { background: var(--high); }
+  .verdict.wait .mark { background: rgba(255,255,255,.15); }
+  .verdict b { font-size: 20px; line-height: 1.25; font-weight: 800; letter-spacing: -.01em; display: block; }
+  .verdict span { color: rgba(255,255,255,.7); font-size: 15px; line-height: 1.4; }
+  .risk { display: flex; align-items: baseline; gap: 10px; }
+  .risk b { font-size: 40px; font-weight: 800; letter-spacing: -.03em; }
+  .reasons-list { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.45; color: rgba(255,255,255,.88); }
+  .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .rows li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.08); font-size: 15px; }
+  .rows li:first-child { border-top: 0; padding-top: 0; }
+  .rows .ok { color: var(--accent-glow); font-weight: 600; }
+  .rows .no { color: var(--high); font-weight: 600; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: rgba(255,255,255,.55); word-break: break-all; grid-column: 1 / -1; }
+  .hashes { display: grid; gap: 8px; font-size: 14px; }
+  .hashes div { display: grid; gap: 2px; }
+  .hashes code { font-size: 13.5px; color: #fff; }
+  .forge-btn { width: 100%; border: 0; border-radius: 14px; padding: 15px; background: #fff; color: var(--ink); font-weight: 600; font-size: 16px; }
+  .forge { display: grid; gap: 10px; font-size: 15px; line-height: 1.45; animation: pop .35s ease-out; }
+  .forge .cmp { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; }
+  .forge .cmp code { grid-column: auto; font-size: 13px; }
+  .forge .bad { color: var(--high); font-weight: 800; }
+  .note { font-size: 13px; line-height: 1.5; color: rgba(255,255,255,.5); }
+  .note a { color: var(--accent-glow); }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body class="proof">
+<main>
+  <div class="brand">Sabyr <small>квитанция из межбанковского реестра</small></div>
+
+  <section class="p-card verdict wait" id="verdict">
+    <div class="mark" id="mark">…</div>
+    <div><b id="verdict-title">Сверяем с реестром…</b><span id="verdict-text">Читаем запись из Hyperledger Fabric</span></div>
+  </section>
+
+  <section class="p-card hidden" id="warning-card">
+    <h2>Что показали клиенту</h2>
+    <div class="risk"><b id="risk">—</b><span id="risk-label"></span></div>
+    <div class="note" id="scheme"></div>
+    <ol class="reasons-list" id="reasons"></ol>
+  </section>
+
+  <section class="p-card hidden" id="entries-card">
+    <h2>Что записано в реестр</h2>
+    <ul class="rows" id="entries"></ul>
+  </section>
+
+  <section class="p-card hidden" id="hash-card">
+    <h2>Отпечатки</h2>
+    <div class="hashes">
+      <div><span class="note">Банк заново посчитал отпечаток предупреждения</span><code id="h-local"></code></div>
+      <div><span class="note">Отпечаток в блоке реестра</span><code id="h-ledger"></code></div>
+    </div>
+  </section>
+
+  <section class="p-card hidden" id="forge-card">
+    <h2>Попробуйте подделать</h2>
+    <p class="note" style="margin:0 0 12px">Допустим, после жалобы клиента банк хочет сказать, что риск был низким и предупреждать было не о чем.</p>
+    <button class="forge-btn" id="forge-btn">Поменять риск задним числом</button>
+    <div class="forge hidden" id="forge"></div>
+  </section>
+
+  <p class="note">В реестре нет ни имён, ни номеров счетов — только отпечатки (HMAC-SHA256). Тексты хранятся в банке;
+    запись в блоке не может изменить никто, включая сам банк. Демо-данные синтетические.
+    <a href="../ledger/" id="explorer">Обозреватель блоков →</a></p>
+</main>
+<script type="module">
+import { LEDGER_LABEL, LEVEL_LABEL, esc } from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+const h = new URLSearchParams(location.search).get('h') || '';
+const api = (new URLSearchParams(location.search).get('api') || location.origin).replace(/\/+$/, '');
+let data = null;
+
+function time(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function verdict(kind, title, text) {
+  $('verdict').className = `p-card verdict ${kind}`;
+  $('mark').textContent = kind === 'ok' ? '✓' : kind === 'bad' ? '✗' : '…';
+  $('verdict-title').textContent = title;
+  $('verdict-text').textContent = text;
+}
+
+function render(p) {
+  data = p;
+  if (p.verified) {
+    verdict('ok', 'Запись в реестре совпадает с тем, что показали клиенту',
+      `${p.bank} записал предупреждение и ответы в блокчейн. Их не изменить задним числом.`);
+  } else if (p.ledger.status === 'pending' || (p.warning_matches && p.entries.some((e) => !e.in_ledger))) {
+    verdict('wait', 'Запись ещё попадает в блок', 'Обычно 2–5 секунд. Обновим сами.');
+  } else if (p.ledger.status === 'unavailable') {
+    verdict('wait', 'Реестр сейчас не отвечает', 'Попробуем ещё раз через несколько секунд.');
+  } else {
+    verdict('bad', 'Не совпадает с реестром', 'Тексты в банке отличаются от того, что записано в блоке.');
+  }
+  const w = p.warning;
+  $('warning-card').classList.remove('hidden');
+  $('risk').textContent = w.risk_score ?? '—';
+  $('risk-label').textContent = `из 100 · ${LEVEL_LABEL[w.risk_level] || w.risk_level || ''}`;
+  $('scheme').textContent = w.scheme_title ? `Похоже на схему: ${w.scheme_title} · показано в ${time(w.shown_at)}` : '';
+  $('reasons').innerHTML = (w.reasons || []).map((r) => `<li>${esc(r.ru)}</li>`).join('');
+  $('entries-card').classList.remove('hidden');
+  $('entries').innerHTML = p.entries.map((e) => `<li><span>${esc(LEDGER_LABEL[e.response] || e.response)} · ${time(e.timestamp)}</span>`
+    + `<span class="${e.in_ledger ? 'ok' : 'no'}">${e.in_ledger ? '✓ в блоке' : 'пишем…'}</span>`
+    + `<code>${e.tx_id ? `транзакция ${esc(e.tx_id.slice(0, 24))}…` : `отпечаток ${esc(e.hash)}`}</code></li>`).join('');
+  $('hash-card').classList.remove('hidden');
+  $('h-local').textContent = p.warning_hash;
+  $('h-ledger').textContent = p.ledger.warning_hash || '—';
+  $('forge-card').classList.toggle('hidden', !p.ledger.warning_hash);
+}
+
+$('forge-btn').addEventListener('click', () => {
+  if (!data) return;
+  const f = data.tamper;
+  $('forge').classList.remove('hidden');
+  $('forge').innerHTML = `<div>Риск <b>${esc(String(f.was))}</b> → <b>${esc(String(f.now))}</b>. Одно число — и отпечаток совсем другой:</div>
+    <div class="cmp"><span class="note">в реестре</span><code>${esc(data.ledger.warning_hash)}</code>
+    <span class="note">подделка</span><code>${esc(f.hash)}</code></div>
+    <div class="bad">✗ Не совпадает — подделку видно сразу</div>
+    <div class="note">Переписать сам блок нельзя: его копии хранят оба банка консорциума.</div>`;
+  $('forge-btn').classList.add('hidden');
+});
+
+async function load() {
+  if (!/^[0-9a-f]{64}$/.test(h)) { verdict('bad', 'Квитанция не найдена', 'Отсканируйте QR с экрана ещё раз.'); return; }
+  try {
+    const r = await fetch(`${api}/api/demo/proof/${h}`, { headers: { 'ngrok-skip-browser-warning': '1' } });
+    if (r.status === 404) { verdict('bad', 'Квитанция не найдена', 'Демо сбросили — отсканируйте новый QR.'); return; }
+    const p = await r.json();
+    render(p);
+    if (!p.verified && p.ledger.status !== 'ok' || p.entries.some((e) => !e.in_ledger)) setTimeout(load, 2500);
+  } catch {
+    verdict('wait', 'Нет связи со стендом', 'Повторим через несколько секунд.');
+    setTimeout(load, 3000);
+  }
+}
+load();
+</script>
+</body>
+</html>
