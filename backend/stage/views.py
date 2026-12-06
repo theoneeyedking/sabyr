@@ -14,6 +14,7 @@ from intervention.services import InterventionError
 from sabyr.api import parse
 
 from . import health as health_checks
+from . import proof as proofs
 from . import services
 from .models import Stage
 
@@ -199,3 +200,17 @@ def health(request):
 def health_llm(request):
     _operator_stage(request)
     return Response(health_checks.probe_llm())
+
+
+@extend_schema(summary="Квитанция: запись реестра сверена с тем, что показали клиенту (только демо-сессии)",
+               description="Сервер заново считает хэши предупреждения и ответов клиента и сверяет их с записью, "
+                           "прочитанной из Fabric. В ответе и «подделка»: хэш той же записи с изменённым риском.",
+               tags=TAG, auth=[], responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def proof(request, transfer_hash):
+    data = proofs.build(transfer_hash) if len(transfer_hash) == 64 else None
+    if data is None:
+        raise InterventionError("proof_not_found", "Квитанция не найдена", status=404)
+    return Response(data)

@@ -110,6 +110,37 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/demo/proof/{transfer_hash}:
+    get:
+      operationId: demo_proof_retrieve
+      description: 'Сервер заново считает хэши предупреждения и ответов клиента и
+        сверяет их с записью, прочитанной из Fabric. В ответе и «подделка»: хэш той
+        же записи с изменённым риском.'
+      summary: 'Квитанция: запись реестра сверена с тем, что показали клиенту (только
+        демо-сессии)'
+      parameters:
+      - in: path
+        name: transfer_hash
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/demo/session:
     get:
       operationId: demo_session_retrieve

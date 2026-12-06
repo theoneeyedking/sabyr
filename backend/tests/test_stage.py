@@ -597,3 +597,43 @@ def test_call_on_stage_blocks_confirmation_until_hang_up(stage, operator, ledger
     operator.post(f"/api/stage/{stage.code}/call", {"on_call": True}, format="json")
     res2 = check(other, other_body["recipient"]).json()
     assert "call_active" not in [b["code"] for b in res2["blockers"]]
+
+
+# --------------------------------------------------------------------------- квитанция для жюри
+def test_proof_matches_ledger_and_shows_forgery(stage, operator, ledger):
+    from ledgerclient.models import WarningEvidence
+
+    api, body = join(stage)
+    res = check(api, body["recipient"]).json()
+    t_hash = hashing.transfer_hash(res["transfer_id"])
+    r = APIClient().get(f"/api/demo/proof/{t_hash}")          # без токена: квитанцию открывает зал
+    assert r.status_code == 200, r.content
+    p = r.json()
+    assert p["verified"] is True and p["ledger"]["status"] == "ok"
+    assert p["entries"][0]["response"] == "WARNING_SHOWN" and p["entries"][0]["in_ledger"]
+    assert p["warning"]["risk_score"] == res["risk"]["score"]
+    assert p["tamper"]["matches"] is False and p["tamper"]["now"] != p["tamper"]["was"]
+
+    # банк «подправил» предупреждение задним числом — квитанция это видит
+    ev = WarningEvidence.objects.get(transfer_hash=t_hash)
+    ev.warning = {**ev.warning, "risk_score": 5}
+    ev.save(update_fields=["warning"])
+    p = APIClient().get(f"/api/demo/proof/{t_hash}").json()
+    assert p["verified"] is False and p["warning_matches"] is False
+
+
+def test_proof_only_for_demo_sessions(stage, ledger, gulnara):
+    r = gulnara.post("/api/transfers/check", {"recipient_account": DROP_ACCOUNT, "amount": "1500000",
+                                               "signals": {"on_call": True, "screen_share": False,
+                                                           "session_seconds": 45}}, format="json")
+    t_hash = hashing.transfer_hash(r.json()["transfer_id"])
+    assert APIClient().get(f"/api/demo/proof/{t_hash}").status_code == 404     # настоящий клиент — не для зала
+    assert APIClient().get("/api/demo/proof/abc").status_code == 404
+
+
+def test_proof_when_ledger_is_down(stage, ledger):
+    api, body = join(stage)
+    res = check(api, body["recipient"]).json()
+    ledger.down = True
+    p = APIClient().get(f"/api/demo/proof/{hashing.transfer_hash(res['transfer_id'])}").json()
+    assert p["ledger"]["status"] == "unavailable" and p["verified"] is False

@@ -5,6 +5,7 @@ from . import views
 urlpatterns = [
     path("demo/session", views.my_session),
     path("demo/signals", views.device_signals),
+    path("demo/proof/<str:transfer_hash>", views.proof),
     path("demo/<str:code>/join", views.join),
     path("stage/current", views.current),
     path("stage/health", views.health),
