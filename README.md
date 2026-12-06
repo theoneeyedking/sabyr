@@ -213,6 +213,7 @@ cd mobile && npm install && npx tsc --noEmit && npx jest
 | `GUNICORN_WORKERS`, `GUNICORN_THREADS` | процессы и потоки backend (по умолчанию 4 × 16) |
 | `REDIS_URL` | Redis для событий WebSocket между backend и процессом `ws` |
 | `SABYR_DOMAIN`, `HTTP_PORT`, `HTTPS_PORT` | домен и порты Caddy в `docker-compose.prod.yml` |
+| `SABYR_TRUSTED_CHANGE_HOURS` | через сколько часов вступает в силу смена или отвязка доверенного лица; до этого действует прежнее (по умолчанию 24) |
 | `SABYR_TRUSTED_WAIT_MINUTES` | сколько минут ждём ответа доверенного лица; без ответа перевод отменяется (по умолчанию 30) |
 
 ## Место на рынке
