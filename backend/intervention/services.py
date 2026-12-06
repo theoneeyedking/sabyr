@@ -19,6 +19,7 @@ from django.utils import timezone
 from assistant.reasons import humanize as humanize_reasons
 from bank.models import Account, Client, Transfer
 from ledgerclient import service as ledger
+from ledgerclient.models import KnownFlag
 from risk import services as risk
 from trusted.contacts import active_contact
 from trusted.models import TrustedRequest
@@ -129,9 +130,17 @@ def _execute(transfer: Transfer) -> None:
     risk.apply_transfer(transfer)
 
 
+def _flag_recipient(transfer: Transfer) -> None:
+    """Пометить счёт получателя в реестре от имени банка отправителя — один раз на счёт и банк."""
+    if KnownFlag.objects.filter(account=transfer.recipient_account,
+                                bank_id_code=transfer.sender_account.bank_id).exists():
+        return
+    ledger.flag_account(transfer, transfer.scheme if transfer.scheme in SCHEMES else "unknown")
+
+
 def _flag_as_reported(transfer: Transfer) -> None:
     ledger.record_warning(transfer, ledger.REPORTED)
-    ledger.flag_account(transfer, transfer.scheme if transfer.scheme in SCHEMES else "unknown")
+    _flag_recipient(transfer)
     transfer.features = {**transfer.features, "_fraud_reported": True}
     transfer.save(update_fields=["features"])
 
@@ -287,6 +296,15 @@ def trusted_respond(trusted_client: Client, request_id: int, decision: str) -> T
         req.refresh_from_db()   # время ответа вышло, перевод отменён: возвращаем запрос со статусом expired
         return req
     if transfer.is_final:
+        if decision == "decline" and transfer.status == Transfer.Status.CANCELLED:
+            # Клиент отменил перевод сам, пока доверенное лицо смотрело запрос. «Отклонить» теперь значит
+            # «да, это обман»: счёт получателя помечается, как при обычном отказе (иначе отметки нет вовсе).
+            req.status = TrustedRequest.Status.DECLINED
+            req.responded_at = timezone.now()
+            req.save(update_fields=["status", "responded_at"])
+            ledger.record_warning(transfer, ledger.TRUSTED_DECLINED)
+            _flag_recipient(transfer)
+            return req
         raise InterventionError("already_final", "Перевод уже завершён")
     req.responded_at = timezone.now()
     if decision == "approve":
@@ -301,7 +319,7 @@ def trusted_respond(trusted_client: Client, request_id: int, decision: str) -> T
         transfer.save(update_fields=["status", "completed_at"])
         ledger.record_warning(transfer, ledger.TRUSTED_DECLINED)
         # Доверенное лицо подтвердило, что это обман: счёт получателя помечается в межбанковском реестре.
-        ledger.flag_account(transfer, transfer.scheme if transfer.scheme in SCHEMES else "unknown")
+        _flag_recipient(transfer)
     return req
 
 

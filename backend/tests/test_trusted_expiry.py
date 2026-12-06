@@ -98,3 +98,22 @@ def test_bind_trusted_contact_by_phone_in_any_format(aidos):
     assert aidos.delete("/api/trusted/contact").status_code == 204
     assert aidos.get("/api/me").json()["trusted_contact"] is None
     assert aidos.put("/api/trusted/contact", {"phone": "+7 701 999 88 77"}, format="json").status_code == 404
+
+
+def test_decline_after_client_cancel_still_flags_account(gulnara, daniyar, ledger, fixed_score):
+    """Клиент отменил сам, пока сын смотрел запрос: «Отклонить» подтверждает обман — счёт помечается один раз."""
+    fixed_score(85)
+    tid = check(gulnara)["transfer_id"]
+    assert gulnara.post("/api/transfers/confirm", {"transfer_id": tid, "decision": "cancel"},
+                        format="json").status_code == 200
+    req_id = daniyar.get("/api/trusted/incoming").json()["items"][0]["id"]
+
+    approve = daniyar.post("/api/trusted/respond", {"request_id": req_id, "decision": "approve"}, format="json")
+    assert approve.status_code == 409 and approve.json()["error"]["code"] == "already_final"
+    r = daniyar.post("/api/trusted/respond", {"request_id": req_id, "decision": "decline"}, format="json")
+    assert r.status_code == 200 and r.json()["status"] == "declined"
+    assert Transfer.objects.get(id=tid).status == Transfer.Status.CANCELLED    # статус клиента не переписан
+    assert sum(len(v) for v in ledger.flags.values()) == 1
+    # клиент потом ещё и сообщил о мошенничестве — вторая отметка того же счёта не ставится
+    assert gulnara.post("/api/transfers/report", {"transfer_id": tid}, format="json").status_code == 200
+    assert sum(len(v) for v in ledger.flags.values()) == 1
