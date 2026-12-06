@@ -154,3 +154,28 @@ def test_own_provider_calls_openai_compatible_endpoint(monkeypatch):
     monkeypatch.setattr(requests, "post", boom)
     with pytest.raises(LLMUnavailable, match="своя модель недоступна"):
         OwnProvider().generate("sys", [])
+
+
+def test_llm_wait_does_not_lock_transfer(gulnara, ledger):
+    """Пока помощник ждёт LLM, строка перевода свободна: отказ доверенного лица и отмена не ждут ответа модели."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    tid = start(gulnara)
+    seen = {}
+
+    class Spy(ScriptedProvider):
+        def generate(self, system, messages, **kw):
+            if kw.get("json_schema") is None:
+                seen["sql"] = [q["sql"] for q in ctx.captured_queries]
+            return super().generate(system, messages, **kw)
+
+    providers.set_provider_override(Spy())
+    try:
+        with CaptureQueriesContext(connection) as ctx:
+            r = gulnara.post("/api/assistant/message", {"transfer_id": tid}, format="json")
+    finally:
+        providers.set_provider_override(None)
+    assert r.status_code == 200 and r.json()["reply"]["text"] == "реплика 1"
+    assert any("pg_advisory_xact_lock" in q for q in seen["sql"])       # диалог по-прежнему по очереди
+    assert not [q for q in seen["sql"] if "FOR UPDATE" in q and "bank_transfer" in q]

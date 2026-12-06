@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import logging
+import zlib
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 
 from bank.models import Client, Transfer
 from intervention import services as intervention
@@ -48,11 +49,29 @@ def _generate(transfer: Transfer, lang: str, history: list[dict], turn: int) -> 
     return text, provider.name, "", report
 
 
+# Пространство ключей advisory-блокировок PostgreSQL для диалога помощника (произвольная константа).
+_DIALOG_LOCK = 0x5ABA
+
+
+def _lock_dialog(transfer: Transfer) -> None:
+    """Реплики одного диалога — строго по очереди: иначе два одновременных запроса дали бы два приветствия.
+
+    Блокируется сам диалог, а не строка перевода: ответ LLM идёт до 12 с, и всё это время отказ
+    доверенного лица, отмена или подтверждение перевода ждали бы его (на сцене — 25 с вместо секунды).
+    """
+    if connection.vendor == "postgresql":
+        key = zlib.crc32(str(transfer.id).encode()) - 2**31     # int4 со знаком
+        with connection.cursor() as c:
+            c.execute("SELECT pg_advisory_xact_lock(%s, %s)", [_DIALOG_LOCK, key])
+
+
 @transaction.atomic
 def post_message(client: Client, transfer_id, text: str | None, lang: str) -> dict:
-    transfer = (Transfer.objects.select_for_update().filter(id=transfer_id, sender_account__owner=client).first())
+    transfer = Transfer.objects.filter(id=transfer_id, sender_account__owner=client).first()
     if transfer is None:
         raise InterventionError("transfer_not_found", "Перевод не найден", status=404)
+    _lock_dialog(transfer)
+    transfer.refresh_from_db()       # пока ждали очереди, перевод мог завершиться
     if transfer.risk_level == "low":
         raise InterventionError("not_required", "Для этого перевода диалог не нужен", status=400)
     max_turns = settings.SABYR["ASSISTANT_MAX_TURNS"]
@@ -74,8 +93,9 @@ def post_message(client: Client, transfer_id, text: str | None, lang: str) -> di
         reply, provider_name, degraded_reason, report = _generate(transfer, lang, history, turns + 1)
         if report["input_flags"]:
             # попытка управлять помощником — сама по себе тревожный признак: сохраняем для аналитика банка
-            attempts = transfer.features.get("_injection_attempts", 0) + 1
-            transfer.features = {**transfer.features, "_injection_attempts": attempts}
+            locked = Transfer.objects.select_for_update().get(id=transfer.id)   # строка — только на миг записи
+            attempts = locked.features.get("_injection_attempts", 0) + 1
+            transfer.features = {**locked.features, "_injection_attempts": attempts}
             transfer.save(update_fields=["features"])
     if reply is not None:
         AssistantMessage.objects.create(transfer=transfer, role="assistant", text=reply, provider=provider_name)
