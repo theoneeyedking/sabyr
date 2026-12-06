@@ -594,8 +594,8 @@ paths:
       operationId: transfers_confirm_create
       description: 'Подтверждение возможно, когда сняты все блокировки: при среднем
         риске — после диалога с ассистентом, при высоком — после паузы охлаждения
-        и ответа доверенного лица. Иначе 409 с кодом assistant_required / cooldown_active
-        / trusted_pending.'
+        и ответа доверенного лица. Пока идёт звонок, подтвердить нельзя (call_active).
+        Иначе 409 с кодом call_active / assistant_required / cooldown_active / trusted_pending.'
       summary: Подтверждение или отмена перевода
       tags:
       - transfers
@@ -968,6 +968,10 @@ components:
           type: boolean
           default: false
           description: Клиент сообщает, что его обманывали
+        on_call:
+          type: boolean
+          default: false
+          description: 'Звонок идёт прямо сейчас: подтверждение запрещено'
       required:
       - transfer_id
     ConfirmRequestDecisionEnum:

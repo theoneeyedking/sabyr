@@ -578,3 +578,22 @@ def test_stage_screen_asks_phone_for_full_frame(stage, ledger, layer):
     phone_ch = listen(layer, services.session_group(body["session_id"]))
     services.request_mirror_snapshot(stage.id)
     assert [m["payload"] for m in drain(layer, phone_ch)] == [{"type": "mirror-refresh"}]
+
+
+def test_call_on_stage_blocks_confirmation_until_hang_up(stage, operator, ledger):
+    """Звонок с пульта (или от нативного модуля) — сервер сам не даёт подтвердить, даже если браузер молчит."""
+    api, body = join(stage)
+    operator.post(f"/api/stage/{stage.code}/call", {"on_call": True}, format="json")
+    res = check(api, body["recipient"]).json()
+    assert res["blockers"][0]["code"] == "call_active" and res["can_confirm"] is False
+    r = api.post("/api/transfers/confirm", {"transfer_id": res["transfer_id"]}, format="json")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "call_active"
+
+    operator.post(f"/api/stage/{stage.code}/call", {"on_call": False}, format="json")
+    state = api.get(f"/api/transfers/{res['transfer_id']}").json()
+    assert "call_active" not in [b["code"] for b in state["blockers"]]     # дальше — пауза и доверенное лицо
+    # другие сессии звонок не задевает
+    other, other_body = join(stage, "other")
+    operator.post(f"/api/stage/{stage.code}/call", {"on_call": True}, format="json")
+    res2 = check(other, other_body["recipient"]).json()
+    assert "call_active" not in [b["code"] for b in res2["blockers"]]

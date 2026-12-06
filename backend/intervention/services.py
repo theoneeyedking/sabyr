@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import transaction
 from django.db.models import F as DbF
+from django.db.models import Q
 from django.utils import timezone
 
 from assistant.reasons import humanize as humanize_reasons
@@ -196,10 +197,32 @@ def assistant_turns(transfer: Transfer) -> int:
     return transfer.assistant_messages.filter(role="assistant").count()
 
 
-def confirm_blockers(transfer: Transfer) -> list[dict]:
-    """Что ещё мешает подтвердить перевод (пустой список — можно подтверждать)."""
+CALL_ACTIVE = {"code": "call_active",
+               "message": "Идёт звонок: пока вы разговариваете, перевод подтвердить нельзя. Положите трубку"}
+
+
+def call_active_now(transfer: Transfer) -> bool:
+    """Звонок идёт прямо сейчас — по данным живого демо (пульт или нативный модуль телефона).
+
+    В обычном приложении текущее состояние звонка присылает телефон в запросе подтверждения.
+    """
+    from stage.models import DemoSession   # stage зависит от intervention, импорт здесь — без цикла
+
+    return DemoSession.objects.filter(client_id=transfer.sender_account.owner_id).filter(
+        Q(on_call=True) | Q(device_call=True)).exists()
+
+
+def confirm_blockers(transfer: Transfer, on_call: bool = False) -> list[dict]:
+    """Что ещё мешает подтвердить перевод (пустой список — можно подтверждать).
+
+    Пока идёт звонок, подтвердить нельзя при любом уровне риска: по требованию АРРФР приложение банка
+    блокирует операции во время разговора. Sabyr не спорит с нормой, а объясняет причины, пока клиент
+    не положит трубку.
+    """
     blockers = []
     now = timezone.now()
+    if on_call or call_active_now(transfer):
+        blockers.append(dict(CALL_ACTIVE))
     if transfer.risk_level == "medium":
         need = settings.SABYR["ASSISTANT_MIN_TURNS"]
         user_replies = transfer.assistant_messages.filter(role="user").count()
@@ -217,7 +240,8 @@ def confirm_blockers(transfer: Transfer) -> list[dict]:
 
 
 @transaction.atomic
-def confirm_transfer(client: Client, transfer_id, decision: str, report_fraud: bool = False) -> Transfer:
+def confirm_transfer(client: Client, transfer_id, decision: str, report_fraud: bool = False,
+                     on_call: bool = False) -> Transfer:
     transfer = (Transfer.objects.select_for_update().select_related("sender_account", "recipient_account")
                 .filter(id=transfer_id, sender_account__owner=client).first())
     if transfer is None:
@@ -239,7 +263,7 @@ def confirm_transfer(client: Client, transfer_id, decision: str, report_fraud: b
                 _flag_as_reported(transfer)
         return transfer
 
-    blockers = confirm_blockers(transfer)
+    blockers = confirm_blockers(transfer, on_call)
     if blockers:
         b = blockers[0]
         raise InterventionError(b["code"], b["message"], blockers=blockers)
@@ -300,6 +324,7 @@ def create_trusted_request(client: Client, transfer_id) -> TrustedRequest:
 def present_transfer(transfer: Transfer, lang: str, ledger_info: dict | None = None) -> dict:
     """Единое представление перевода и состояния Sabyr для мобильного приложения."""
     req = TrustedRequest.objects.select_related("trusted").filter(transfer=transfer).first()
+    blockers = [] if transfer.is_final else confirm_blockers(transfer)
     data = {
         "transfer_id": str(transfer.id),
         "status": transfer.status,
@@ -325,8 +350,8 @@ def present_transfer(transfer: Transfer, lang: str, ledger_info: dict | None = N
                             "expires_at": trusted_deadline(req).isoformat()} if req else None,
         "assistant_turns": assistant_turns(transfer),
         "fraud_reported": transfer.status == Transfer.Status.DECLINED or bool(transfer.features.get("_fraud_reported")),
-        "can_confirm": (not transfer.is_final) and not confirm_blockers(transfer),
-        "blockers": [] if transfer.is_final else confirm_blockers(transfer),
+        "can_confirm": not transfer.is_final and not blockers,
+        "blockers": blockers,
     }
     if ledger_info is not None:
         data["ledger"] = {"status": ledger_info["status"], "flagged": bool(ledger_info["flags"]),

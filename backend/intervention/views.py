@@ -39,7 +39,8 @@ def check(request):
     summary="Подтверждение или отмена перевода",
     description="Подтверждение возможно, когда сняты все блокировки: при среднем риске — после диалога с "
                 "ассистентом, при высоком — после паузы охлаждения и ответа доверенного лица. "
-                "Иначе 409 с кодом assistant_required / cooldown_active / trusted_pending.",
+                "Пока идёт звонок, подтвердить нельзя (call_active). "
+                "Иначе 409 с кодом call_active / assistant_required / cooldown_active / trusted_pending.",
     request=ConfirmRequestSerializer, responses={200: TransferStateSerializer, 409: ErrorSerializer},
     tags=["transfers"])
 @api_view(["POST"])
@@ -47,7 +48,8 @@ def confirm(request):
     s = ConfirmRequestSerializer(data=request.data)
     s.is_valid(raise_exception=True)
     transfer = services.confirm_transfer(request.user, s.validated_data["transfer_id"],
-                                         s.validated_data["decision"], s.validated_data["report_fraud"])
+                                         s.validated_data["decision"], s.validated_data["report_fraud"],
+                                         s.validated_data["on_call"])
     return Response(services.present_transfer(transfer, lang_of(request)))
 
 

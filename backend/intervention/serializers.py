@@ -20,6 +20,7 @@ class ConfirmRequestSerializer(serializers.Serializer):
     transfer_id = serializers.UUIDField()
     decision = serializers.ChoiceField(choices=["confirm", "cancel"], default="confirm")
     report_fraud = serializers.BooleanField(default=False, help_text="Клиент сообщает, что его обманывали")
+    on_call = serializers.BooleanField(default=False, help_text="Звонок идёт прямо сейчас: подтверждение запрещено")
 
 
 class ReasonSerializer(serializers.Serializer):

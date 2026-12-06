@@ -163,3 +163,15 @@ def test_report_fraud_after_cancel_flags_account_once(gulnara, aidos, ledger, fi
     low = check(gulnara)
     gulnara.post("/api/transfers/confirm", {"transfer_id": low["transfer_id"], "decision": "cancel"}, format="json")
     assert gulnara.post("/api/transfers/report", {"transfer_id": low["transfer_id"]}, format="json").status_code == 400
+
+
+def test_call_in_progress_blocks_confirmation(gulnara, ledger, fixed_score):
+    """Норма АРРФР: пока идёт звонок, подтвердить нельзя даже при низком риске; после звонка — можно."""
+    fixed_score(10)
+    body = check(gulnara)
+    r = gulnara.post("/api/transfers/confirm", {"transfer_id": body["transfer_id"], "on_call": True}, format="json")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "call_active"
+    assert Transfer.objects.get(id=body["transfer_id"]).status != Transfer.Status.CONFIRMED
+    # отмена во время звонка разрешена: деньги остаются у клиента
+    r = gulnara.post("/api/transfers/confirm", {"transfer_id": body["transfer_id"], "on_call": False}, format="json")
+    assert r.status_code == 200 and r.json()["status"] == "confirmed"
