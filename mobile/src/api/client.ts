@@ -91,8 +91,8 @@ export function createApi(cfg: ApiConfig) {
         recipient_account: recipientAccount, amount: String(amount), signals,
       }),
     transfer: (id: string) => request<TransferState>(cfg, 'GET', `/api/transfers/${id}`),
-    confirm: (id: string, decision: 'confirm' | 'cancel') =>
-      request<TransferState>(cfg, 'POST', '/api/transfers/confirm', { transfer_id: id, decision }),
+    confirm: (id: string, decision: 'confirm' | 'cancel', onCall = false) =>
+      request<TransferState>(cfg, 'POST', '/api/transfers/confirm', { transfer_id: id, decision, on_call: onCall }),
     reportFraud: (id: string) =>
       request<TransferState>(cfg, 'POST', '/api/transfers/report', { transfer_id: id }),
     incoming: () => request<{ items: IncomingRequest[] }>(cfg, 'GET', '/api/trusted/incoming').then((r) => r.items),

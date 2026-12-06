@@ -13,7 +13,7 @@ import { colors, font, fonts, radius, space } from '../theme';
 
 /** Обычное подтверждение перевода с низким риском (action = allow). */
 export function ConfirmScreen({ navigation, route }: ScreenProps<'Confirm'>) {
-  const { api, t, describeError } = useApp();
+  const { api, t, describeError, demo, device } = useApp();
   const [transfer, setTransfer] = useState<TransferState>(route.params.transfer);
   const [busy, setBusy] = useState<'confirm' | 'cancel' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +23,8 @@ export function ConfirmScreen({ navigation, route }: ScreenProps<'Confirm'>) {
     setBusy(decision);
     setError(null);
     try {
-      setTransfer(await api.confirm(transfer.transfer_id, decision));
+      // во время звонка сервер откажет (call_active) — по норме АРРФР перевод ждёт, пока клиент положит трубку
+      setTransfer(await api.confirm(transfer.transfer_id, decision, demo.onCall || device.callActive === true));
     } catch (e) {
       setError(describeError(e));
     } finally {

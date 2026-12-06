@@ -27,7 +27,7 @@ const FINAL = ['confirmed', 'cancelled', 'declined'];
  * Показывает риск, причины, схему обмана, диалог с помощником, таймер паузы и статус доверенного лица.
  */
 export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
-  const { api, client, t, describeError, stageTick } = useApp();
+  const { api, client, t, describeError, stageTick, demo, device } = useApp();
   const [transfer, setTransfer] = useState<TransferState>(route.params.transfer);
   const [receivedAt, setReceivedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -37,6 +37,9 @@ export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
   const final = FINAL.includes(transfer.status);
   const high = transfer.risk.level === 'high';
   const tone = levelColor[transfer.risk.level];
+  // Звонок идёт прямо сейчас: по норме АРРФР подтверждать нельзя, пока клиент не положит трубку.
+  // Сервер проверяет то же самое (call_active); здесь — чтобы кнопка погасла сразу, без запроса.
+  const callNow = demo.onCall || device.callActive === true;
 
   const accept = useCallback((next: TransferState) => {
     setTransfer(next);
@@ -85,7 +88,7 @@ export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
     setBusy(decision);
     setError(null);
     try {
-      accept(await api.confirm(transfer.transfer_id, decision));
+      accept(await api.confirm(transfer.transfer_id, decision, callNow));
     } catch (e) {
       setError(describeError(e));
       void refresh();
@@ -123,7 +126,8 @@ export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
 
   const req = transfer.trusted_request;
   const trustedName = firstName(req?.trusted_name);
-  const blocker = transfer.blockers[0]?.code;
+  const blocker = callNow ? 'call_active' : transfer.blockers[0]?.code;
+  const canConfirm = transfer.can_confirm && !callNow;
   const blockerKey = blocker ? (`sabyr.blocker.${blocker}` as I18nKey) : null;
   const banks = flaggingBanks(ledger);
   const scheme = transfer.risk.scheme;
@@ -140,7 +144,7 @@ export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
           />
           <Button
             label={t('sabyr.confirm')} variant="secondary" onPress={() => void decide('confirm')}
-            loading={busy === 'confirm'} disabled={!transfer.can_confirm || busy != null} testID="sabyr-confirm"
+            loading={busy === 'confirm'} disabled={!canConfirm || busy != null} testID="sabyr-confirm"
           />
         </>
       }
@@ -157,6 +161,20 @@ export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
         </View>
         <Body soft style={styles.intro}>{t(high ? 'sabyr.introHigh' : 'sabyr.introMedium')}</Body>
       </Reveal>
+
+      {callNow ? (
+        <Reveal index={1}>
+          <View style={styles.call} testID="call-warning">
+            <View style={styles.callIcon}>
+              <Icon name="phone" size={26} color={colors.onPrimary} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.callTitle}>{t('sabyr.callTitle')}</Text>
+              <Text style={styles.callText}>{t('sabyr.callText')}</Text>
+            </View>
+          </View>
+        </Reveal>
+      ) : null}
 
       <Card testID="reasons" index={1}>
         <Heading>{t('sabyr.reasons')}</Heading>
@@ -289,7 +307,7 @@ export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
       </Card>
 
       <ErrorNote text={error} />
-      {!transfer.can_confirm && blockerKey ? (
+      {!canConfirm && blockerKey ? (
         <View style={styles.blocker}>
           <Icon name="lock" size={18} color={colors.inkSoft} />
           <Text style={styles.blockerText} testID="blocker">{t(blockerKey)}</Text>
@@ -357,6 +375,16 @@ const styles = StyleSheet.create({
   recipientLetter: { fontFamily: fonts.bold, fontSize: font.lead, color: colors.primary },
   recipientName: { fontFamily: fonts.semibold, fontSize: font.body, lineHeight: 25, color: colors.ink },
   account: { fontFamily: fonts.regular, fontSize: font.small - 1, lineHeight: 21, letterSpacing: 0.3, color: colors.inkSoft },
+  call: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: space.md,
+    backgroundColor: colors.high, borderRadius: radius.card, padding: space.md + 4, ...shadow.raised,
+  },
+  callIcon: {
+    width: 48, height: 48, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  callTitle: { fontFamily: fonts.bold, fontSize: font.lead, lineHeight: 30, letterSpacing: -0.3, color: colors.onPrimary },
+  callText: { fontFamily: fonts.regular, fontSize: font.small + 1, lineHeight: 24, color: colors.onPrimary, marginTop: 4 },
   ledger: {
     flexDirection: 'row', alignItems: 'flex-start', gap: space.md,
     backgroundColor: colors.primary, borderRadius: radius.card, padding: space.md + 4, ...shadow.raised,
