@@ -1,7 +1,9 @@
 """API новых функций. Каждая ручка отвечает 404 `feature_off`, пока её флаг выключен."""
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework.decorators import api_view
+from django.http import HttpResponse
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from flags import services as flags
@@ -9,7 +11,7 @@ from intervention.services import InterventionError
 
 from sabyr.api import lang_of
 
-from . import callcenter, next_steps, recipient_guard, scenario
+from . import callcenter, next_steps, recipient_guard, report_scam, scenario
 
 TAG = ["features"]
 
@@ -73,3 +75,41 @@ def recipient_guard_report(request):
     require("recipient_guard")
     recipient_guard.report(request.user)
     return Response(recipient_guard.status(request.user, lang_of(request)))
+
+
+@extend_schema(summary="«Меня обманули»: сообщить о состоявшемся переводе (флаг report_scam)", tags=TAG, request=None,
+               description="Только свой исполненный перевод не старше 30 дней. Счёт получателя помечается в журнале, "
+                           "в ответе — ссылка на черновик заявления в полицию (PDF, живёт 15 минут). Наружу ничего "
+                           "не отправляется. Повторный вызов возвращает ту же запись.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+def scam_report(request, transfer_id):
+    require("report_scam")
+    return Response(report_scam.report(request.user, transfer_id))
+
+
+@extend_schema(summary="Мои сообщения «Меня обманули» (флаг report_scam)", tags=TAG,
+               description="`items` — отправленные сообщения со ссылкой на черновик; `available` — переводы, о которых "
+                           "ещё можно сообщить. В демо-сессии заготовленная история в `available` не попадает.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+def scam_reports(request):
+    require("report_scam")
+    return Response(report_scam.mine(request.user))
+
+
+@extend_schema(summary="Черновик заявления в полицию, PDF (флаг report_scam)", tags=TAG, auth=[],
+               description="Открывается по подписанной ссылке из ответа «Меня обманули»; ссылка живёт 15 минут "
+                           "и ведёт только к одному документу. `?lang=kz` — на казахском.",
+               responses={(200, "application/pdf"): OpenApiTypes.BINARY, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def scam_statement(request, token):
+    require("report_scam")
+    transfer = report_scam.transfer_from_link(token)
+    lang = "kz" if request.query_params.get("lang") in ("kz", "kk") else "ru"
+    response = HttpResponse(report_scam.statement_pdf(transfer, lang), content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="sabyr-statement-draft.pdf"'
+    response["Cache-Control"] = "no-store"
+    return response

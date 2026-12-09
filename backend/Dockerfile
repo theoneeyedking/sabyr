@@ -7,6 +7,9 @@ RUN python -c "import ctypes; ctypes.CDLL('libgomp.so.1')" 2>/dev/null \
 WORKDIR /app
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt
+# Отдельным слоем, чтобы не пересобирать слой основных зависимостей: PDF-черновик заявления (E4)
+COPY backend/requirements-pdf.txt /app/backend/requirements-pdf.txt
+RUN pip install --no-cache-dir -r /app/backend/requirements-pdf.txt
 COPY ml/pyproject.toml /app/ml/pyproject.toml
 COPY ml/sabyr_ml /app/ml/sabyr_ml
 COPY ml/artifacts /app/ml/artifacts

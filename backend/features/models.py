@@ -36,3 +36,9 @@ class RecipientReport(models.Model):
     account = models.OneToOneField("bank.Account", on_delete=models.CASCADE, related_name="owner_report")
     detail = models.JSONField(default=dict)         # что клиент видел в предупреждении в момент сообщения
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ScamReport(models.Model):
+    """E4. «Меня обманули»: клиент сообщил, что состоявшийся перевод ушёл мошеннику."""
+    transfer = models.OneToOneField("bank.Transfer", on_delete=models.CASCADE, related_name="scam_report")
+    created_at = models.DateTimeField(auto_now_add=True)

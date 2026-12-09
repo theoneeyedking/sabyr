@@ -387,6 +387,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/Passport'
           description: ''
+  /api/scam-reports:
+    get:
+      operationId: scam_reports_retrieve
+      description: '`items` — отправленные сообщения со ссылкой на черновик; `available`
+        — переводы, о которых ещё можно сообщить. В демо-сессии заготовленная история
+        в `available` не попадает.'
+      summary: Мои сообщения «Меня обманули» (флаг report_scam)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/scenario:
     get:
       operationId: scenario_retrieve
@@ -945,6 +971,35 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/statements/{token}:
+    get:
+      operationId: statements_retrieve
+      description: Открывается по подписанной ссылке из ответа «Меня обманули»; ссылка
+        живёт 15 минут и ведёт только к одному документу. `?lang=kz` — на казахском.
+      summary: Черновик заявления в полицию, PDF (флаг report_scam)
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - features
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/transfers/{transfer_id}:
     get:
       operationId: transfers_retrieve
@@ -976,6 +1031,40 @@ paths:
         не участвует.'
       summary: '«Что вам скажут дальше»: шаги схемы и следующая фраза мошенника (флаг
         next_steps)'
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/transfers/{transfer_id}/scammed:
+    post:
+      operationId: transfers_scammed_create
+      description: Только свой исполненный перевод не старше 30 дней. Счёт получателя
+        помечается в журнале, в ответе — ссылка на черновик заявления в полицию (PDF,
+        живёт 15 минут). Наружу ничего не отправляется. Повторный вызов возвращает
+        ту же запись.
+      summary: '«Меня обманули»: сообщить о состоявшемся переводе (флаг report_scam)'
       parameters:
       - in: path
         name: transfer_id

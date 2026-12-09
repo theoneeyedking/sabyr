@@ -1,10 +1,12 @@
 import { useFocusEffect } from '@react-navigation/native';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import type { ScamReport } from '../api/client';
 import type { HistoryItem } from '../api/types';
 import { Icon } from '../components/Icon';
 import { PressableScale, Reveal } from '../components/Motion';
+import { ScamReportBlock } from '../components/ScamReport';
 import { Body, Button, Card, ErrorNote, IconBadge, Loading, Pill, Screen } from '../components/ui';
 import { formatDay, formatTime } from '../i18n';
 import { groupByDay } from '../lib/protection';
@@ -15,7 +17,7 @@ import { colors, font, fonts, levelColor, radius, shadow, space } from '../theme
 
 /** История переводов. Незавершённый перевод, остановленный Sabyr, можно открыть снова. */
 export function HistoryScreen({ navigation }: ScreenProps<'History'>) {
-  const { api, t, lang, describeError } = useApp();
+  const { api, t, lang, describeError, flags } = useApp();
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
@@ -32,6 +34,26 @@ export function HistoryScreen({ navigation }: ScreenProps<'History'>) {
   useFocusEffect(useCallback(() => {
     void load();
   }, [load]));
+
+  // «Меня обманули» (флаг report_scam): уже отправленные сообщения. Ссылка на черновик живёт 15 минут,
+  // поэтому список перечитывается при каждом открытии экрана и раз в 10 минут, пока он открыт.
+  const scamOn = !!flags.report_scam;
+  // О каких переводах можно сообщить, решает сервер: заготовленная история демо-сессии туда не входит.
+  const [scam, setScam] = useState<Record<string, ScamReport>>({});
+  const [scamAvailable, setScamAvailable] = useState<string[]>([]);
+  const loadScam = useCallback(() => {
+    if (!scamOn) return;
+    api.scamReports().then((r) => {
+      setScam(Object.fromEntries(r.items.map((x) => [x.transfer_id, x])));
+      setScamAvailable(r.available);
+    }).catch(() => {});
+  }, [api, scamOn]);
+  useFocusEffect(loadScam);
+  useEffect(() => {
+    if (!scamOn) return undefined;
+    const timer = setInterval(loadScam, 10 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [scamOn, loadScam]);
 
   const open = async (item: HistoryItem) => {
     setOpening(item.transfer_id);
@@ -108,6 +130,12 @@ export function HistoryScreen({ navigation }: ScreenProps<'History'>) {
                   </View>
                 ) : null}
               </View>
+              {scamOn && (scam[item.transfer_id] || scamAvailable.includes(item.transfer_id)) ? (
+                <ScamReportBlock
+                  transferId={item.transfer_id} report={scam[item.transfer_id]}
+                  onReported={(r) => setScam((m) => ({ ...m, [r.transfer_id]: r }))}
+                />
+              ) : null}
             </PressableScale>
           </Reveal>
         );

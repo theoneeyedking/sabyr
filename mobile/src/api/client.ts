@@ -127,6 +127,11 @@ export function createApi(cfg: ApiConfig) {
     stageRecipientLogin: (code: string, key: string) =>
       request<{ token: string; client: Client; session_id: number }>(
         cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/recipient-login`, undefined, { 'X-Stage-Key': key }),
+    /** «Меня обманули»: сообщить о состоявшемся переводе (флаг report_scam). Повтор возвращает ту же запись. */
+    scamReport: (transferId: string) =>
+      request<ScamReport>(cfg, 'POST', `/api/transfers/${encodeURIComponent(transferId)}/scammed`),
+    /** Отправленные сообщения и переводы, о которых ещё можно сообщить (решает сервер). */
+    scamReports: () => request<{ items: ScamReport[]; available: string[] }>(cfg, 'GET', '/api/scam-reports'),
     /** Sabyr для получателя: похож ли мой счёт на транзитный (флаг recipient_guard). */
     recipientGuard: () => request<RecipientGuard>(cfg, 'GET', '/api/recipient-guard'),
     recipientGuardReport: () => request<RecipientGuard>(cfg, 'POST', '/api/recipient-guard/report'),
@@ -137,6 +142,9 @@ export function createApi(cfg: ApiConfig) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** Сообщение «Меня обманули»: когда отправлено и ссылка на черновик заявления (живёт 15 минут). */
+export type ScamReport = { transfer_id: string; reported_at: string; statement_url: string };
 
 /** Предупреждение владельцу счёта, похожего на транзитный (правила, без языковой модели). */
 export type RecipientGuard = {

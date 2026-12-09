@@ -266,6 +266,44 @@ const FEATURES = {
       await octx.close();
     },
   },
+  // E4. «Меня обманули»: в истории у состоявшегося перевода — сообщение в банк, отметка счёта и черновик заявления
+  report_scam: {
+    title: 'E4 «Меня обманули»', flags: ['report_scam'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      // свой перевод: 14 000 ₸ знакомому получателю из недавних проходит без вопросов и исполняется
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('recent-recipient'), { timeout: 30000 });
+      await page.locator(tid('recent-recipient')).first().click();
+      await page.fill(tid('input-amount'), '14000');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('confirm-submit'), { timeout: 60000 });
+      await page.click(tid('confirm-submit'));
+      await page.waitForSelector(tid('final-home'), { timeout: 30000 });
+      await page.click(tid('final-home'));
+      await page.click(tid('tile-history'));
+      await page.waitForSelector(tid('scammed-open'), { timeout: 60000 });
+      must((await page.$$(tid('scammed-open'))).length === 1, 'кнопка есть у заготовленной истории');
+      await shot('before');
+      await page.locator(tid('scammed-open')).first().click();
+      await page.waitForSelector(tid('scammed-ask'), { timeout: 15000 });
+      await page.click(tid('scammed-confirm'));
+      await page.waitForSelector(tid('scammed-done'), { timeout: 30000 });
+      await page.locator(tid('scammed-done')).scrollIntoViewIfNeeded();
+      await shot('after');
+      // черновик заявления — настоящий PDF на обоих языках (ссылку берём у сервера: вкладку e2e не открывает)
+      const token = await page.evaluate(() => localStorage.getItem('sabyr.token'));
+      const list = await (await page.request.get(`${BASE}/api/scam-reports`, { headers: { Authorization: `Token ${token}` } })).json();
+      must(list.items.length === 1, 'сообщение не сохранилось');
+      for (const lang of ['ru', 'kz']) {
+        const pdf = await page.request.get(`${BASE}${list.items[0].statement_url}?lang=${lang}`);
+        const body = await pdf.body();
+        must(pdf.status() === 200 && body.slice(0, 5).toString() === '%PDF-', `черновик (${lang}) не PDF`);
+      }
+      must(list.available.length === 0, 'о том же переводе можно сообщить второй раз');
+      note('сообщение сохранено, черновик заявления — PDF на русском и казахском');
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],
