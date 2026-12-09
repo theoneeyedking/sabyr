@@ -1,5 +1,5 @@
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -18,7 +18,7 @@ import { colors, font, fonts, shadow, space } from '../theme';
 
 /** Главная: приветствие, карта с балансом и переводом, история и доверенное лицо. */
 export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
-  const { api, client, refreshMe, logout, t, describeError, stage } = useApp();
+  const { api, client, refreshMe, logout, t, describeError, stage, flags, demo, device, stageTick } = useApp();
   const focused = useIsFocused();
   const [pending, setPending] = useState(0);
   const [stats, setStats] = useState<ProtectionStats | null>(null);
@@ -40,6 +40,25 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
     }
   }, 3000, focused);
 
+  // Баннер «Банк вам сейчас не звонит» (флаг call_banner): идёт звонок — спрашиваем колл-центр банка.
+  // Источник не подключён или ошибка — баннера нет: лучше промолчать, чем утверждать непроверенное.
+  const callNow = device.callActive === true || demo.onCall;
+  const bannerOn = !!flags.call_banner && callNow && focused;
+  const [bankCalling, setBankCalling] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!bannerOn) {
+      setBankCalling(null);
+      return undefined;
+    }
+    let alive = true;
+    api.callCenterStatus()
+      .then((r) => { if (alive) setBankCalling(r.source === 'not_connected' ? null : r.bank_calling); })
+      .catch(() => { if (alive) setBankCalling(null); });
+    return () => {
+      alive = false;
+    };
+  }, [bannerOn, api, stageTick]);
+
   if (!client) return null;
   const money = formatMoney(client.account?.balance);
   const cut = money.lastIndexOf(' ');
@@ -54,6 +73,20 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
       <Reveal>
         <Text style={styles.greeting} testID="greeting">{t('home.greeting', { name: firstName(client.full_name) })}</Text>
       </Reveal>
+
+      {bannerOn && bankCalling !== null ? (
+        <Reveal>
+          <View style={[styles.bankCall, bankCalling && styles.bankCallOk]} testID={bankCalling ? 'bank-calling' : 'bank-not-calling'}>
+            <View style={styles.bankCallIcon}>
+              <Icon name="phone" size={26} color={colors.onPrimary} />
+            </View>
+            <View style={styles.bankCallBody}>
+              <Text style={styles.bankCallTitle}>{t(bankCalling ? 'home.bankCallingTitle' : 'home.bankNotCallingTitle')}</Text>
+              <Text style={styles.bankCallText}>{t(bankCalling ? 'home.bankCallingText' : 'home.bankNotCallingText')}</Text>
+            </View>
+          </View>
+        </Reveal>
+      ) : null}
 
       <Reveal index={1}>
         <View style={styles.balanceCard}>
@@ -241,6 +274,18 @@ const styles = StyleSheet.create({
     width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary,
     alignItems: 'center', justifyContent: 'center',
   },
+  bankCall: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: space.md,
+    backgroundColor: colors.high, borderRadius: 28, padding: space.md + 4, ...shadow.raised,
+  },
+  bankCallOk: { backgroundColor: colors.primary },
+  bankCallIcon: {
+    width: 48, height: 48, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  bankCallBody: { flex: 1 },
+  bankCallTitle: { fontFamily: fonts.bold, fontSize: font.lead, lineHeight: 30, letterSpacing: -0.3, color: colors.onPrimary },
+  bankCallText: { fontFamily: fonts.regular, fontSize: font.small + 1, lineHeight: 24, color: colors.onPrimary, marginTop: 4 },
   guardCard: {
     backgroundColor: colors.surface, borderRadius: 28, padding: space.md + 4, gap: space.md, ...shadow.card,
   },

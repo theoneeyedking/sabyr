@@ -18,5 +18,6 @@ urlpatterns = [
     path("api/", include("risk.urls")),
     path("api/", include("ledgerclient.urls")),
     path("api/", include("flags.urls")),
+    path("api/", include("features.urls")),
     path("api/", include("stage.urls")),
 ]

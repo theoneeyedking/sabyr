@@ -15,6 +15,7 @@ urlpatterns = [
     path("stage/<str:code>/settings", views.stage_settings),
     path("stage/<str:code>/bank", views.bank),
     path("stage/<str:code>/call", views.call),
+    path("stage/<str:code>/callcenter", views.callcenter),
     path("stage/<str:code>/trusted", views.trusted),
     path("stage/<str:code>/trusted-login", views.trusted_login),
     path("stage/<str:code>/pin", views.pin),

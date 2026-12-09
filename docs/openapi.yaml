@@ -76,6 +76,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
           description: ''
+  /api/callcenter/status:
+    get:
+      operationId: callcenter_status_retrieve
+      description: 'Точка интеграции с колл-центром банка. `source`: `stage_control`
+        — значение задано с пульта живого демо, `not_connected` — источник не подключён
+        (баннер не показывается).'
+      summary: Звонит ли клиенту банк прямо сейчас (флаг call_banner)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/demo/{code}/join:
     post:
       operationId: demo_join_create
@@ -374,6 +400,40 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/StageCallRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/callcenter:
+    post:
+      operationId: stage_callcenter_create
+      description: 'На стенде ведущий отвечает за колл-центр: «банк сейчас звонит
+        клиенту» или нет.'
+      summary: Ответ колл-центра банка для баннера в приложении (флаг call_banner)
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageCallCenterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageCallCenterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageCallCenterRequest'
         required: true
       responses:
         '200':
@@ -1375,6 +1435,13 @@ components:
         * `llm` - llm
         * `partial` - partial
         * `template` - template
+    StageCallCenterRequest:
+      type: object
+      properties:
+        bank_calling:
+          type: boolean
+      required:
+      - bank_calling
     StageCallRequest:
       type: object
       properties:

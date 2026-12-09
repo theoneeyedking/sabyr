@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "ledgerclient",
     "stage",
     "flags",
+    "features",
 ]
 
 MIDDLEWARE = [

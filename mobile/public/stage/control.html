@@ -31,6 +31,10 @@
         <button class="btn big danger" id="decline" disabled>Данияр: «Отклонить»</button>
         <button class="btn big good" id="approve" disabled>Данияр: «Разрешить»</button>
       </div>
+      <div class="row hidden" id="callcenter-row">
+        <span class="note">Колл-центр банка отвечает приложению (точка интеграции с банком, на стенде — этот переключатель):</span>
+        <div class="seg" id="callcenter"><button type="button" data-cc="0">Банк не звонит</button><button type="button" data-cc="1">Звонит банк</button></div>
+      </div>
       <button class="btn big soft" id="second-act" disabled>Акт 2: Банк Б переводит на тот же счёт</button>
       <div class="note" id="hint">Ждём, пока доброволец войдёт по QR-коду с экрана сцены.</div>
       <div class="row" style="justify-content:space-between">
@@ -145,6 +149,7 @@ $('second-act').onclick = () => act('POST', '/second-act', undefined, $('second-
 $('reset').onclick = () => { if (confirm('Сбросить демо? Все текущие сессии закончатся.')) act('POST', '/reset', undefined, $('reset')); };
 $('lang').onchange = (e) => act('POST', '/settings', { lang: e.target.value });
 $('view').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) act('POST', '/settings', { view: b.dataset.view }); };
+$('callcenter').onclick = (e) => { const b = e.target.closest('[data-cc]'); if (b) act('POST', '/callcenter', { bank_calling: b.dataset.cc === '1' }); };
 $('sound').onclick = () => act('POST', '/settings', { sound: !state.sound });
 $('copy-join').onclick = async () => {
   try { await navigator.clipboard.writeText(joinUrl(state)); $('copy-join').textContent = 'Скопировано'; } catch { /* нет доступа */ }
@@ -183,6 +188,8 @@ function render() {
   for (const b of $('view').children) b.classList.toggle('on', b.dataset.view === (state.view || 'scene'));
   $('sound').textContent = state.sound ? 'Звуки на сцене: вкл' : 'Звуки на сцене: выкл';
   $('lang').value = state.lang;
+  $('callcenter-row').classList.toggle('hidden', !state.callcenter);
+  for (const b of $('callcenter').children) b.classList.toggle('on', (b.dataset.cc === '1') === !!state.callcenter?.bank_calling);
 
   $('call').disabled = !p;
   $('call').classList.toggle('on', !!p?.on_call);

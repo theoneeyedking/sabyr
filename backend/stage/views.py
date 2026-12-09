@@ -159,6 +159,24 @@ def call(request, code):
     return Response(services.stage_state(stage))
 
 
+@extend_schema(summary="Ответ колл-центра банка для баннера в приложении (флаг call_banner)", tags=TAG, auth=[],
+               description="На стенде ведущий отвечает за колл-центр: «банк сейчас звонит клиенту» или нет.",
+               request=inline_serializer("StageCallCenterRequest", {"bank_calling": serializers.BooleanField()}),
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def callcenter(request, code):
+    from features import callcenter as cc   # features читает модели сцены — импорт здесь, без цикла
+
+    stage = _operator_stage(request, code)
+    data = parse(inline_serializer("StageCallCenterIn", {"bank_calling": serializers.BooleanField()}), request.data)
+    cc.set_stage_status(stage, data["bank_calling"])
+    services.notify_stage_sessions(stage)
+    services.broadcast_stage(stage.id)
+    return Response(services.stage_state(stage))
+
+
 @extend_schema(summary="Ответ за доверенное лицо выбранной сессии", tags=TAG, auth=[], request=_Decision,
                responses={200: OpenApiTypes.OBJECT})
 @api_view(["POST"])
