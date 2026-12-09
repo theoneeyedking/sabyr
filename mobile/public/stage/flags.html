@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — флаги функций</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="stage.css">
+<style>
+  .flags { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .flags li { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid #E7EDF4; }
+  .flags li:first-child { border-top: 0; }
+  .flags .btn { min-width: 108px; }
+  .flags code { font-size: 12px; opacity: .6; }
+</style>
+</head>
+<body class="control">
+<main>
+  <div class="row" style="justify-content:space-between">
+    <h1>Флаги функций</h1>
+    <span class="note" id="count"></span>
+  </div>
+  <div class="note">Всё, что добавлено после проверенной версии <strong>golden-1</strong>, включается здесь. С выключенными
+    флагами стенд ведёт себя как golden-1. Переключатель действует сразу: на телефоны, экран сцены и кабинет банка.</div>
+  <div class="err" id="err"></div>
+  <div id="groups" style="display:grid;gap:16px"></div>
+  <div class="row">
+    <button class="btn danger" id="all-off">Выключить все</button>
+    <button class="btn soft" id="all-on">Включить все</button>
+    <a class="btn soft" id="to-control">Пульт</a>
+  </div>
+</main>
+
+<script type="module">
+import { api, esc, stageKey } from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+const key = stageKey();
+$('to-control').href = `control.html${location.search}`;
+
+function render(flags) {
+  const on = flags.filter((f) => f.enabled).length;
+  $('count').textContent = flags.length ? `включено ${on} из ${flags.length}` : '';
+  const groups = [...new Set(flags.map((f) => f.group))];
+  $('groups').innerHTML = flags.length ? groups.map((g) => `<section class="card"><strong>${esc(g)}</strong><ul class="flags">`
+    + flags.filter((f) => f.group === g).map((f) => `<li><span><strong>${esc(f.title)}</strong> <code>${esc(f.key)}</code>`
+      + `<br><span class="note">${esc(f.about)}</span></span>`
+      + `<button class="btn ${f.enabled ? 'on' : 'soft'}" data-key="${esc(f.key)}" data-on="${f.enabled ? 1 : 0}">${f.enabled ? 'Включён' : 'Выключен'}</button></li>`).join('')
+    + '</ul></section>').join('')
+    : '<section class="card"><span class="note">Флагов пока нет: стенд совпадает с golden-1.</span></section>';
+}
+
+async function call(body) {
+  $('err').textContent = '';
+  if (!key) { $('err').textContent = 'Нет ключа ведущего — откройте страницу с пульта.'; return; }
+  try {
+    render((await api(key, body ? 'POST' : 'GET', '/api/stage/flags', body)).flags);
+  } catch (e) { $('err').textContent = e.message; }
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-key]');
+  if (b) call({ key: b.dataset.key, enabled: b.dataset.on !== '1' });
+});
+$('all-off').onclick = () => call({ all: true, enabled: false });
+$('all-on').onclick = () => { if (confirm('Включить все новые функции сразу?')) call({ all: true, enabled: true }); };
+call();
+setInterval(() => call(), 5000);   // второй пульт (телефон ведущего) видит переключения первого
+</script>
+</body>
+</html>

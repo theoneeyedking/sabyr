@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "trusted",
     "ledgerclient",
     "stage",
+    "flags",
 ]
 
 MIDDLEWARE = [

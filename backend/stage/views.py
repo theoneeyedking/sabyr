@@ -10,6 +10,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from bank.views import client_json
+from flags import services as flag_service
 from intervention.services import InterventionError
 from sabyr.api import parse
 
@@ -32,6 +33,13 @@ _Settings = inline_serializer("StageSettingsRequest", {
     # что на проекторе: сцена или кабинет банка; звуки экрана сцены
     "view": serializers.ChoiceField(choices=["scene", "bank"], required=False),
     "sound": serializers.BooleanField(required=False)})
+
+
+_Flag = inline_serializer("StageFlagRequest", {
+    # один флаг: key + enabled; все сразу: all + enabled
+    "key": serializers.CharField(required=False, max_length=40),
+    "all": serializers.BooleanField(required=False),
+    "enabled": serializers.BooleanField()})
 
 
 def _operator_stage(request, code: str | None = None) -> Stage | None:
@@ -207,6 +215,27 @@ def second_act(request, code):
     stage = _operator_stage(request, code)
     services.second_act(stage)
     return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Флаги функций: список и переключение (пульт)", tags=TAG, auth=[], request=_Flag,
+               description="Всё, что добавлено после золотого тега golden-1, включается флагом. По умолчанию все "
+                           "флаги выключены, и стенд ведёт себя как golden-1.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET", "POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def flags(request):
+    _operator_stage(request)
+    if request.method == "POST":
+        data = parse(_Flag, request.data)
+        if data.get("all"):
+            flag_service.set_all(data["enabled"])
+        elif data.get("key"):
+            flag_service.set_flag(data["key"], data["enabled"])
+        else:
+            raise InterventionError("flag_unknown", "Укажите key или all", status=400)
+        services.broadcast_flags()
+    return Response({"flags": flag_service.describe()})
 
 
 @extend_schema(summary="Готовность стенда к показу", tags=TAG, auth=[], responses={200: OpenApiTypes.OBJECT},

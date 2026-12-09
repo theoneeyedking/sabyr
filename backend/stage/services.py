@@ -17,6 +17,7 @@ from django.utils import timezone
 from assistant.providers import llm_blocked
 from bank.demo import AIDOS_ACCOUNT, DANIYAR_ACCOUNT, DROP_ACCOUNT, DROP_AGE_DAYS, GULNARA_ACCOUNT
 from bank.models import Account, Bank, Client, Loan, Transfer
+from flags import services as flag_service
 from intervention.services import InterventionError, check_transfer, present_transfer, trusted_respond
 from ledgerclient import hashing
 from ledgerclient import service as ledger_service
@@ -381,6 +382,7 @@ def stage_state(stage: Stage) -> dict:
         "public_url": stage.public_url or settings.STAGE_PUBLIC_URL,
         "view": stage.view,
         "sound": stage.sound,
+        "flags": flag_service.values(),
         "sessions": [{"id": s.id, "created_at": s.created_at.isoformat(), "on_call": s.on_call,
                       "device_native": s.device_native, "device_call": s.device_call,
                       "pinned": s.id == stage.pinned_id} for s in sessions],
@@ -504,6 +506,15 @@ def broadcast_stage(stage_id: int) -> None:
     if stage is None or not settings.CHANNEL_LAYERS:
         return
     _send(stage_group(stage_id), {"type": "push", "payload": {"type": "state", "state": stage_state(stage)}})
+
+
+def broadcast_flags() -> None:
+    """Флаг переключили на пульте: экраны сцены и пульты получают новое состояние, телефоны — свои флаги."""
+    client_flags = flag_service.client_values()
+    for stage_id in Stage.objects.values_list("id", flat=True):
+        broadcast_stage(stage_id)
+    for session_id in DemoSession.objects.values_list("id", flat=True):
+        send_session(session_id, {"type": "flags", "flags": client_flags})
 
 
 def notify_client_change(client_ids: set[int]) -> None:

@@ -104,6 +104,8 @@ export function createApi(cfg: ApiConfig) {
     cancelContactChange: () => request<void>(cfg, 'DELETE', '/api/trusted/contact?cancel=1'),
     askTrusted: (transferId: string) =>
       request<IncomingRequest>(cfg, 'POST', '/api/trusted/request', { transfer_id: transferId }),
+    /** Флаги новых функций (включаются на пульте); на стенде без флагов — 404, всё выключено. */
+    flags: () => request<{ flags: Record<string, boolean> }>(cfg, 'GET', '/api/flags'),
     // живое демо на сцене
     joinDemo: (code: string, deviceId: string) =>
       request<DemoJoin>(cfg, 'POST', `/api/demo/${encodeURIComponent(code)}/join`, { device_id: deviceId }),
