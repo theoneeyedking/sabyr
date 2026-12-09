@@ -36,7 +36,7 @@ export function createSabyr(config: { baseUrl: string; token: string; lang?: Sab
   /** 2. Проверка перевода. */
   checkTransfer(input: { recipientAccount: string; amount: number | string; signals?: SabyrSignals }): Promise<SabyrTransfer>;
   /** 3. Экран паузы; исход — подтверждён клиентом или остановлен. */
-  showPause(check: SabyrTransfer, options: { container: HTMLElement; pollMs?: number }): Promise<'confirmed' | 'cancelled'>;
+  showPause(check: SabyrTransfer, options: { container: HTMLElement; pollMs?: number }): Promise<'confirmed' | 'cancelled' | 'replaced'>;
 };
 
 export function pauseHtml(state: SabyrTransfer, lang?: SabyrLang): string;

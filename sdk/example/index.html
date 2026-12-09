@@ -29,12 +29,14 @@ import { createSabyr } from '../sabyr-sdk.js';
 const $ = (id) => document.getElementById(id);
 // токен клиента: в банке его даёт мобильный банк, на стенде — вход в демо-сессию по коду сцены
 const code = new URLSearchParams(location.search).get('code');
+if (!code) $('result').textContent = 'Откройте пример с кодом сцены: /sdk/example/?code=<код>';
 const join = await (await fetch(`/api/demo/${code}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"device_id":"sdk-example"}' })).json();
 $('account').value = join.recipient ?? '';
 const sabyr = createSabyr({ baseUrl: location.origin, token: join.token, lang: 'ru' });
 $('form').onsubmit = async (e) => {
   e.preventDefault();
   $('result').textContent = '';
+  e.submitter.disabled = true;   // пока идёт проверка и пауза — второй перевод не начинаем
   try {
     const signals = sabyr.collectSignals({ onCall: $('call').checked });                                   // 1. сигналы
     const check = await sabyr.checkTransfer({ recipientAccount: $('account').value, amount: $('amount').value, signals }); // 2. проверка
@@ -42,7 +44,7 @@ $('form').onsubmit = async (e) => {
     $('result').textContent = outcome === 'confirmed' ? 'Банк исполняет перевод.' : 'Перевод остановлен, деньги на счёте.';
   } catch (err) {
     $('result').textContent = `Sabyr недоступен (${err.code}) — банк решает сам, как поступить с переводом.`;
-  }
+  } finally { e.submitter.disabled = false; }
 };
 </script>
 </html>

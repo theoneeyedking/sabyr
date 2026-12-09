@@ -41,14 +41,17 @@ def _own_transfer(client: Client, transfer_id, lock: bool = False) -> Transfer:
     return transfer
 
 
-def _session_start(client: Client):
-    """Когда клиент демо-сессии вошёл по QR; у обычного клиента — None."""
+def _session(client: Client):
+    """(когда клиент демо-сессии вошёл по QR, счёт мошенника его сессии); у обычного клиента — None."""
     from stage.models import DemoSession
 
-    return DemoSession.objects.filter(client=client).values_list("created_at", flat=True).first()
+    return DemoSession.objects.filter(client=client).values_list("created_at", "scam_account_id").first()
 
 
-def _refusal(client: Client, transfer: Transfer) -> tuple[str, str, int] | None:
+_UNSET = object()
+
+
+def _refusal(client: Client, transfer: Transfer, session=_UNSET) -> tuple[str, str, int] | None:
     """Почему о переводе нельзя сообщить (код, текст, статус) — или None, если можно."""
     if transfer.status != Transfer.Status.CONFIRMED:
         return "not_confirmed", "Сообщить можно о переводе, который состоялся", 409
@@ -58,9 +61,15 @@ def _refusal(client: Client, transfer: Transfer) -> tuple[str, str, int] | None:
         return "too_old", f"Сообщить можно о переводе не старше {WINDOW_DAYS} дней", 400
     # Живое демо: история до входа по QR — заготовленная, её получатели общие для всех сессий зала.
     # Отметка такого счёта пережила бы сессию и остановила бы переводы других зрителей.
-    start = _session_start(client)
-    if start is not None and transfer.created_at < start:
-        return "seeded_history", "Это перевод из заготовленной истории демо — сообщить можно о своём переводе", 400
+    session = _session(client) if session is _UNSET else session
+    if session is not None:
+        start, scam_account_id = session
+        if transfer.created_at < start:
+            return "seeded_history", "Это перевод из заготовленной истории демо — сообщить можно о своём переводе", 400
+        # остальные счета демо (Данияр, получатели из истории) общие для всех сессий зала: их отметка в реестре
+        # пережила бы сброс и изменила бы риск у других зрителей. Свой счёт мошенника у каждой сессии отдельный
+        if transfer.recipient_account_id != scam_account_id:
+            return "shared_account", "В демо сообщить можно о переводе на счёт из сценария", 400
     return None
 
 
@@ -87,7 +96,16 @@ def report(client: Client, transfer_id) -> dict:
     # та же пара записей, что у «Сообщить о мошенничестве» после отмены: ответ клиента и отметка счёта
     from intervention import services as intervention
 
-    intervention._flag_as_reported(transfer)
+    from ledgerclient.models import WarningEvidence
+
+    if WarningEvidence.objects.filter(transfer=transfer).exists():
+        intervention._flag_as_reported(transfer)
+    else:
+        # предупреждения по этому переводу не было — отпечаток «показанного предупреждения» в реестр не пишем,
+        # только отметку счёта
+        intervention._flag_recipient(transfer)
+        transfer.features = {**transfer.features, "_fraud_reported": True}
+        transfer.save(update_fields=["features"])
     created = ScamReport.objects.create(transfer=transfer)
 
     from stage import services as stage_services   # пульт и кабинет банка на сцене обновятся сразу
@@ -99,11 +117,12 @@ def report(client: Client, transfer_id) -> dict:
 def mine(client: Client) -> dict:
     """Отправленные сообщения и переводы, о которых ещё можно сообщить (для кнопки в истории)."""
     rows = ScamReport.objects.filter(transfer__sender_account__owner=client).select_related("transfer")
+    session = _session(client)
     recent = (Transfer.objects.select_related("recipient_account")
               .filter(sender_account__owner=client, status=Transfer.Status.CONFIRMED, scam_report__isnull=True,
                       created_at__gte=timezone.now() - timedelta(days=WINDOW_DAYS + 1)).order_by("-created_at")[:100])
     return {"items": [_view(r) for r in rows.order_by("-created_at")],
-            "available": [str(t.id) for t in recent if _refusal(client, t) is None]}
+            "available": [str(t.id) for t in recent if _refusal(client, t, session) is None]}
 
 
 def transfer_from_link(token: str) -> Transfer:

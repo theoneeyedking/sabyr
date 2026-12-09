@@ -20,6 +20,7 @@ from django.db import transaction
 
 from bank.models import Client, Transfer
 from intervention.schemes import scheme_info
+from intervention.services import InterventionError
 from stage.models import DemoSession, Stage
 
 from .models import SessionScenario, ShadowDecision
@@ -33,7 +34,10 @@ _forced: ContextVar[bool] = ContextVar("sabyr_shadow_forced", default=False)
 def applies(client: Client) -> bool:
     if _forced.get():
         return True
-    return SessionScenario.objects.filter(session__client=client, kind=KIND).exists()
+    row = (SessionScenario.objects.select_related("session__stage")
+           .filter(session__client=client, kind=KIND).first())
+    # как и «Фейковый магазин», режим действует только для сессии «на экране»: сняли с экрана — защита вернулась
+    return row is not None and row.session.stage.pinned_id == row.session_id
 
 
 def intercept(client: Client, result) -> dict | None:
@@ -45,7 +49,13 @@ def intercept(client: Client, result) -> dict | None:
                 "sender_score": result.sender_score, "recipient_score": result.recipient_score,
                 "reasons": [{"code": r["code"], "ru": r["ru"], "kz": r["kz"],
                              **({"rule": True} if r.get("rule") else {})} for r in result.reasons]}
+    # клиент не должен увидеть ничего: ни уровня, ни балла, ни причин (история, зеркало на проекторе).
+    # Настоящая оценка остаётся только в журнале теневого режима
     result.level = "low"
+    result.score = 0
+    result.sender_score = result.recipient_score = result.model_score = 0
+    result.reasons = []
+    result.rules = []
     return decision
 
 
@@ -59,6 +69,10 @@ def set_mode(stage: Stage, on: bool) -> DemoSession:
 
     session = stage_services.pinned_session(stage)
     if on:
+        other = SessionScenario.objects.filter(session=session).exclude(kind=KIND).first()
+        if other:
+            # у сессии один сценарий: молча затереть «Фейковый магазин» нельзя — ведущий этого не заметит
+            raise InterventionError("scenario_active", "Сначала выключите сценарий «Фейковый магазин»", status=409)
         SessionScenario.objects.update_or_create(session=session, defaults={"kind": KIND})
     else:
         SessionScenario.objects.filter(session=session, kind=KIND).delete()

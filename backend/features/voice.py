@@ -60,11 +60,19 @@ def links(client: Client, transfer_id) -> dict:
     transfer = Transfer.objects.filter(id=transfer_id, sender_account__owner=client).first()
     if transfer is None:
         raise InterventionError("transfer_not_found", "Перевод не найден", status=404)
-    if not available():
+    if not available() or not _allowed(client):
         return {"available": False, "items": []}
     ids = AssistantMessage.objects.filter(transfer=transfer, role="assistant").values_list("id", flat=True)
     return {"available": True,
             "items": [{"n": n, "url": f"/api/speech/{signing.dumps(mid, salt=_SALT)}"} for n, mid in enumerate(ids)]}
+
+
+def _allowed(client: Client) -> bool:
+    """В живом демо озвучка — только у сессии «на экране»: синтез идёт по одной реплике, зал забил бы очередь."""
+    from stage.models import DemoSession
+
+    session = DemoSession.objects.filter(client=client).select_related("stage").first()
+    return session is None or session.stage.pinned_id == session.id
 
 
 def clip(token: str) -> SpeechClip:
@@ -81,8 +89,13 @@ def clip(token: str) -> SpeechClip:
     if saved:
         return saved
     lang = lang_of_text(message.text, message.transfer.sender_account.owner.lang)
+    same = SpeechClip.objects.filter(message__text=message.text, lang=lang).first()
+    if same:   # та же реплика уже озвучена (заготовленные тексты повторяются) — второй раз не синтезируем
+        saved, _ = SpeechClip.objects.get_or_create(message=message, defaults={
+            "lang": same.lang, "mime": same.mime, "audio": bytes(same.audio)})
+        return saved
     try:
-        r = requests.post(f"{_url()}/speak", json={"text": message.text[:MAX_CHARS], "lang": lang}, timeout=25)
+        r = requests.post(f"{_url()}/speak", json={"text": message.text[:MAX_CHARS], "lang": lang}, timeout=12)
         r.raise_for_status()
     except requests.RequestException as e:
         log.warning("синтез речи недоступен: %s", type(e).__name__)

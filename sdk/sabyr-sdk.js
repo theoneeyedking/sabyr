@@ -131,34 +131,44 @@ export function createSabyr(config) {
 
   /**
    * 3. Экран паузы в `container`. Сам следит за ответом доверенного лица и таймером.
-   * Возвращает Promise с исходом: 'confirmed' — клиент подтвердил, банк исполняет перевод; 'cancelled' — перевод остановлен.
+   * Возвращает Promise с исходом: 'confirmed' — клиент подтвердил, банк исполняет перевод; 'cancelled' — перевод остановлен;
+   * 'replaced' — в том же контейнере открыли экран другого перевода. Сервер не ответил 5 раз подряд — SabyrError.
    */
+  const MAX_FAILS = 5;
+
   function showPause(check, { container, pollMs = 3000 } = {}) {
     if (check.action === 'allow') return Promise.resolve('confirmed');
     if (!document.getElementById('sabyr-sdk-css')) {
       const style = Object.assign(document.createElement('style'), { id: 'sabyr-sdk-css', textContent: CSS });
       document.head.appendChild(style);
     }
-    return new Promise((resolve) => {
+    container.sabyrStop?.();   // прежний экран в этом контейнере останавливаем: иначе два опроса рисуют по очереди
+    return new Promise((resolve, reject) => {
       let state = check;
+      let fails = 0;
       let until = Date.now() + (state.cooldown_seconds_left || 0) * 1000;
       const draw = () => { container.innerHTML = pauseHtml(state, lang); };
-      const finish = (outcome) => { clearInterval(poll); clearInterval(tick); resolve(outcome); };
+      const stop = () => { clearInterval(poll); clearInterval(tick); container.onclick = null; container.sabyrStop = null; };
+      const finish = (outcome) => { stop(); resolve(outcome); };
+      // сервер не отвечает несколько раз подряд — не ждём вечно: банк получает ошибку и решает сам
+      const failed = (err) => { if (++fails >= MAX_FAILS) { stop(); reject(err); } };
+      container.sabyrStop = () => { stop(); resolve('replaced'); };
       const apply = (next) => {
         state = next;
+        fails = 0;
         until = Date.now() + (state.cooldown_seconds_left || 0) * 1000;
         draw();
         if (state.status === 'confirmed') finish('confirmed');
         else if (state.status === 'cancelled' || state.status === 'declined') finish('cancelled');
       };
       const act = (decision) => call('POST', '/api/transfers/confirm',
-        decision ? { transfer_id: state.transfer_id, decision } : { transfer_id: state.transfer_id }).then(apply).catch(() => {});
+        decision ? { transfer_id: state.transfer_id, decision } : { transfer_id: state.transfer_id }).then(apply).catch(failed);
       container.onclick = (e) => {
         const what = e.target.closest?.('[data-sabyr]')?.dataset.sabyr;
         if (what === 'cancel') act('cancel');
         if (what === 'confirm') act();
       };
-      const poll = setInterval(() => call('GET', `/api/transfers/${state.transfer_id}`).then(apply).catch(() => {}), pollMs);
+      const poll = setInterval(() => call('GET', `/api/transfers/${state.transfer_id}`).then(apply).catch(failed), pollMs);
       const tick = setInterval(() => {
         const el = container.querySelector('[data-sabyr="left"]');
         if (el) el.textContent = formatLeft((until - Date.now()) / 1000);

@@ -12,6 +12,7 @@ Sabyr вмешался. Метка сохраняется (`AnalystLabel`) — �
 """
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from decimal import Decimal
 
@@ -22,8 +23,11 @@ from bank.models import Transfer
 from intervention.schemes import scheme_info
 from intervention.services import InterventionError
 from stage.models import Stage
+from trusted import contacts
 
 from .models import AnalystLabel
+
+_DIGITS = re.compile(r"\d{3,}")   # коды из SMS, CVV, суммы — на проектор цифры из реплик не выводим
 
 CONFIRMED, FALSE_POSITIVE = "confirmed", "false_positive"
 LABELS = (CONFIRMED, FALSE_POSITIVE)
@@ -101,15 +105,17 @@ def summary(stage: Stage, lang: str = "ru") -> dict:
             for r in t.reasons:
                 reasons[r["code"]] += 1
                 sample.setdefault(r["code"], r.get(lang) or r.get("ru", ""))
-            names = tuple(n for n in (t.sender_account.owner.full_name,
-                                      t.recipient_account.owner.full_name if t.recipient_account.owner_id else "") if n)
+            contact = contacts.active_contact(t.sender_account.owner)
+            names = tuple(n for n in (t.sender_account.owner.full_name, t.recipient_account.display_name,
+                                      t.recipient_account.owner.full_name if t.recipient_account.owner_id else "",
+                                      contact.trusted.full_name if contact else "") if n)
             for m in t.assistant_messages.all():
                 if m.role != "user":
                     continue
                 kind = _answer_kind(m.text)
                 answers[kind] += 1
                 if kind == "other" and len(said) < 4:
-                    said.append(guard.redact(m.text, names)[:140])
+                    said.append(_DIGITS.sub("•••", guard.redact(m.text, names))[:140])
         stopped = [t for t in items if t.status in (Transfer.Status.CANCELLED, Transfer.Status.DECLINED)]
         schemes.append({
             "code": code, "title": scheme_info(code, lang)["title"], "count": len(items),

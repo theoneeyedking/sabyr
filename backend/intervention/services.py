@@ -103,8 +103,10 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
     if flags.enabled("shadow_mode"):
         from features import shadow   # features читает модели перевода — импорт здесь, без цикла
 
-        # теневой режим: решение сохраняется для банка, клиент видит обычный перевод
-        shadow_decision = shadow.intercept(client, result)
+        # теневой режим: решение сохраняется для банка, клиент видит обычный перевод.
+        # «Сейф» клиент включил сам — его пауза остаётся и в теневом режиме
+        if not safe_hit:
+            shadow_decision = shadow.intercept(client, result)
 
     scheme = result.scheme
     if flagged:
@@ -155,6 +157,10 @@ def _flag_recipient(transfer: Transfer) -> None:
     """Пометить счёт получателя в реестре от имени банка отправителя — один раз на счёт и банк."""
     if KnownFlag.objects.filter(account=transfer.recipient_account,
                                 bank_id_code=transfer.sender_account.bank_id).exists():
+        return
+    f = transfer.features or {}
+    if f.get("_rules") == ["SAFE"] and risk.level_for(int(f.get("_model_score") or 0)) == "low":
+        # перевод остановил только «Сейф» клиента, сама оценка риска спокойная: о получателе это ничего не говорит
         return
     ledger.flag_account(transfer, transfer.scheme if transfer.scheme in SCHEMES else "unknown")
 
