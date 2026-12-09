@@ -355,12 +355,20 @@ const FEATURES = {
         page.waitForResponse((r) => r.url().includes('/api/speech/'), { timeout: 60000 }),
         page.click(tid('chat-listen')),
       ]);
-      const type = clip.headers()['content-type'] || '';
-      must(clip.status() === 200 && /audio\/mpeg/.test(type), `звук: ${clip.status()} ${type}`);
-      const size = Number(clip.headers()['content-length'] || 0);
-      must(size > 8000, `слишком короткая запись: ${size} байт`);
+      // Плеер просит запись целиком (200) или кусками (206, Safari). WebKit в Playwright ответ на запрос плеера
+      // не показывает (статус 0) — поэтому ту же ссылку проверяем обычным запросом с Range, как её просит Safari.
+      const probe = await page.evaluate(async (u) => {
+        const part = await fetch(u, { headers: { Range: 'bytes=0-1' } });
+        const whole = await fetch(u);
+        return { part: part.status, range: part.headers.get('content-range') || '', type: whole.headers.get('content-type') || '',
+                 status: whole.status, size: (await whole.arrayBuffer()).byteLength };
+      }, clip.url());
+      must([0, 200, 206].includes(clip.status()), `плеер получил ${clip.status()}`);
+      must(probe.status === 200 && /audio\/mpeg/.test(probe.type), `звук: ${probe.status} ${probe.type}`);
+      must(probe.part === 206 && /^bytes 0-1\/\d+$/.test(probe.range), `нет ответа кусками для Safari: ${probe.part} ${probe.range}`);
+      must(probe.size > 8000, `слишком короткая запись: ${probe.size} байт`);
       await page.locator(tid('chat-listen')).scrollIntoViewIfNeeded();
-      note(`mp3 ${Math.round(size / 1024)} КБ`);
+      note(`mp3 ${Math.round(probe.size / 1024)} КБ, кусками (206) отдаётся`);
       await shot('after');
     },
   },
