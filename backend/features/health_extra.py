@@ -16,6 +16,7 @@ from .models import Heartbeat
 
 OK, WARN = "ok", "warn"
 STALE_SECONDS = 60
+STALE_SESSION_HOURS = 12
 
 
 def beat(name: str, detail: dict) -> dict:
@@ -24,8 +25,8 @@ def beat(name: str, detail: dict) -> dict:
 
 
 def _tunnel(public_url: str) -> dict | None:
-    if not public_url:
-        return None
+    if not public_url.startswith("https://"):
+        return None   # адреса нет или это план Б (локальная сеть, http://<адрес ноутбука>) — туннеля нет, сторожить нечего
     title = "Сторож туннеля"
     row = Heartbeat.objects.filter(name="tunnel").first()
     if row is None:
@@ -55,5 +56,42 @@ def _voice() -> dict | None:
             "detail": "Не отвечает: кнопки «Прослушать» в приложении не будет. Поднять — make voice-up"}
 
 
+_WEAK = {"", "dev-only-insecure-key", "change-me-please", "change-me", "secret", "test"}
+
+
+def _secrets() -> dict:
+    """Секреты стенда: значения не печатаются, только «задан надёжный / нет»."""
+    from django.conf import settings
+
+    title = "Секреты и защита открытого стенда"
+    bad = []
+    if settings.SECRET_KEY in _WEAK or len(settings.SECRET_KEY) < 32:
+        bad.append("DJANGO_SECRET_KEY — значение по умолчанию или короче 32 знаков (им подписаны ссылки на PDF и озвучку)")
+    if settings.STAGE_KEY in _WEAK or len(settings.STAGE_KEY) < 16:
+        bad.append("STAGE_KEY короче 16 знаков")
+    if not settings.LEDGER_GATEWAY_TOKEN:
+        bad.append("LEDGER_GATEWAY_TOKEN не задан")
+    if settings.DEBUG:
+        bad.append("DJANGO_DEBUG включён")
+    if bad:
+        return {"id": "secrets", "title": title, "status": WARN, "detail": "; ".join(bad) + ". Исправить в .env → up -d backend ws"}
+    limit = "лимит запросов включён" if settings.RATE_LIMIT and settings.REDIS_URL else "лимит запросов ВЫКЛЮЧЕН"
+    return {"id": "secrets", "title": title, "status": OK if "включён" in limit else WARN,
+            "detail": f"Ключи заданы, отладка выключена, {limit}"}
+
+
+def _stale_sessions() -> dict | None:
+    """Сессии со вчерашних репетиций: занимают места зала и попадают в счётчики кабинета банка."""
+    from datetime import timedelta
+
+    from stage.models import DemoSession
+
+    n = DemoSession.objects.filter(created_at__lt=timezone.now() - timedelta(hours=STALE_SESSION_HOURS)).count()
+    if not n:
+        return None
+    return {"id": "stale_sessions", "title": "Старые демо-сессии", "status": WARN,
+            "detail": f"Сессий старше {STALE_SESSION_HOURS} ч: {n}. Убрать — «Сброс» на пульте или make stage-clean"}
+
+
 def checks(public_url: str) -> list[dict]:
-    return [c for c in (_tunnel(public_url), _voice()) if c]
+    return [c for c in (_tunnel(public_url), _voice(), _secrets(), _stale_sessions()) if c]

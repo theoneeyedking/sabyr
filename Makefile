@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -92,6 +92,16 @@ tunnel-watch: ## Сторож туннеля в фоне: сам перезап�
 tunnel-watch-stop: ## Остановить сторожа туннеля
 	@if [ -f $(WATCH_DIR)/tunnel-watch.pid ]; then kill "$$(cat $(WATCH_DIR)/tunnel-watch.pid)" 2>/dev/null || true; \
 	  : > $(WATCH_DIR)/tunnel-watch.pid; echo "Сторож туннеля остановлен"; fi
+
+stage-lan: tunnel-watch-stop ## План Б без интернета: QR ведёт на адрес ноутбука в сети точки доступа
+	python3 scripts/stage_lan.py
+
+stage-clean: ## Убрать демо-сессии старше 12 часов (остатки репетиций); на показе — «Сброс» на пульте
+	$(PROD_COMPOSE) exec -T backend python manage.py cleanup_demo_sessions --hours 12
+
+handout: ## Раздатка для жюри: одна страница A4 на русском и казахском → docs/handout/*.pdf (в Docker)
+	docker run --rm -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e HANDOUT_CONTACTS -e HANDOUT_PITCH_URL -e HANDOUT_REPO_URL \
+	  -v "$(CURDIR)":/w -w /w python:3.12-slim sh -c "pip install -q --user fpdf2==2.8.3 qrcode==8.0 pillow && python scripts/handout.py"
 
 final-check: ## Последняя проверка перед выходом на сцену: версия, стенд, адрес, сторож, питание, запасная запись
 	python3 scripts/final_check.py
