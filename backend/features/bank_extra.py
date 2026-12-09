@@ -41,6 +41,10 @@ def extras(stage: Stage, lang: str = "ru", accounts: list | None = None) -> dict
         from . import shadow
 
         out["shadow"] = shadow.cabinet(stage, lang)
+    if flags.enabled("recipient_guard"):
+        from . import recipient_guard
+
+        out["recipient_reports"] = recipient_guard.cabinet(stage)
     if flags.enabled("antifraud_adapter"):
         from . import antifraud
 

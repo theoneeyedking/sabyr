@@ -418,6 +418,8 @@ def _feature_state(stage: Stage) -> dict:
         from features import scenario
 
         extra["scenario"] = scenario.stage_view(stage)
+    if flag_service.enabled("recipient_guard"):
+        extra["recipient_guard"] = True   # пульт показывает ссылку «войти владельцем счёта-получателя»
     return extra
 
 

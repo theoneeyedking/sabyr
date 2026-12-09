@@ -123,6 +123,13 @@ export function createApi(cfg: ApiConfig) {
     stageTrustedLogin: (code: string, key: string) =>
       request<{ token: string; client: Client; session_id: number }>(
         cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/trusted-login`, undefined, { 'X-Stage-Key': key }),
+    /** Телефон ведущего входит владельцем счёта-получателя выбранной сессии (флаг recipient_guard). */
+    stageRecipientLogin: (code: string, key: string) =>
+      request<{ token: string; client: Client; session_id: number }>(
+        cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/recipient-login`, undefined, { 'X-Stage-Key': key }),
+    /** Sabyr для получателя: похож ли мой счёт на транзитный (флаг recipient_guard). */
+    recipientGuard: () => request<RecipientGuard>(cfg, 'GET', '/api/recipient-guard'),
+    recipientGuardReport: () => request<RecipientGuard>(cfg, 'POST', '/api/recipient-guard/report'),
     assistant: (transferId: string, text?: string) =>
       request<AssistantResponse>(cfg, 'POST', '/api/assistant/message',
         text ? { transfer_id: transferId, text } : { transfer_id: transferId }),
@@ -130,6 +137,15 @@ export function createApi(cfg: ApiConfig) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** Предупреждение владельцу счёта, похожего на транзитный (правила, без языковой модели). */
+export type RecipientGuard = {
+  show: boolean;
+  signs?: { code: string; text: string }[];
+  incoming_24h?: number;
+  senders?: number;
+  reported_at?: string | null;
+};
 
 /** Подсказка «Что вам скажут дальше» (шаблон, без языковой модели). */
 export type NextSteps = {

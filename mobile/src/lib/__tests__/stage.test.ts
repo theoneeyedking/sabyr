@@ -11,6 +11,9 @@ describe('ссылки живого демо', () => {
   test('ведущий в роли доверенного лица: ключ только из #key', () => {
     expect(parseStageLink('/demo/abcd12/trusted', '#key=s3cret')).toEqual({ kind: 'trusted', code: 'abcd12', key: 's3cret' });
     expect(parseStageLink('/demo/abcd12/trusted', '')).toBeNull();
+    expect(parseStageLink('/demo/abcd12/recipient', '#key=s3cret'))
+      .toEqual({ kind: 'trusted', code: 'abcd12', key: 's3cret', persona: 'recipient' });
+    expect(parseStageLink('/demo/abcd12/recipient', '')).toBeNull();
   });
 
   test('остальные адреса — не демо', () => {

@@ -239,6 +239,17 @@ function account(a) {
   </article>`;
 }
 
+// Сообщения владельцев счетов «это не мои операции» (флаг recipient_guard) — только настоящие нажатия на стенде.
+const SIGN = { INBOUND_BURST: 'всплеск входящих за сутки', MANY_STRANGERS: 'незнакомые отправители', FAST_CASHOUT: 'быстрый вывод' };
+function ownerReports() {
+  return (data.recipient_reports || []).map((r) => `<article class="acc owner-report">
+    <div class="acc-num">${esc(r.account)}</div>
+    <div class="acc-hash">владелец счёта сообщил в ${time(r.at)}: «это не мои операции»</div>
+    <ul class="acc-marks"><li><b class="b">Sabyr для получателя</b><span>предупредил владельца: ${esc((r.signs || []).map((c) => SIGN[c] || c).join(', '))}`
+    + `${r.incoming_24h != null ? ` · входящих за сутки: ${Number(r.incoming_24h)}` : ''}</span></li></ul>
+  </article>`).join('');
+}
+
 // Место под отметку Антифрод-центра (флаг antifraud_adapter). Заглушка стенда отметок не выдумывает.
 const CENTRE = { clear: 'в базах центра счёта нет', attempts_base: 'счёт в базе о попытках', events_base: 'счёт в базе о событиях' };
 function centre(a) {
@@ -308,8 +319,8 @@ function render() {
   $('feed').innerHTML = data.feed.length ? data.feed.map(row).join('')
     : '<div class="empty"><b>Пока тихо</b>Лента заполнится, как только кто-нибудь из зала начнёт перевод. Здесь нет заготовленных строк — только то, что происходит на стенде сейчас.</div>';
   $('feed-note').textContent = data.feed_total > data.feed.length ? `последние ${data.feed.length} из ${data.feed_total}` : data.feed_total ? `всего: ${data.feed_total}` : '';
-  $('accounts').innerHTML = data.accounts.length ? data.accounts.map(account).join('')
-    : '<div class="empty" style="font-size:2.1vh">Счёт попадает сюда, когда доверенное лицо отклоняет перевод или клиент сообщает о мошенничестве. Отметку видят все банки консорциума.</div>';
+  $('accounts').innerHTML = ownerReports() + (data.accounts.length ? data.accounts.map(account).join('')
+    : data.recipient_reports && data.recipient_reports.length ? '' : '<div class="empty" style="font-size:2.1vh">Счёт попадает сюда, когда доверенное лицо отклоняет перевод или клиент сообщает о мошенничестве. Отметку видят все банки консорциума.</div>');
   $('acc-note').textContent = data.accounts.length ? `счетов: ${data.accounts.length}` : '';
   known = new Set(data.feed.map((r) => r.id));
   first = false;

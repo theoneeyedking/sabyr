@@ -310,6 +310,58 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/recipient-guard:
+    get:
+      operationId: recipient_guard_retrieve
+      description: 'Предупреждение владельцу счёта по тем же правилам, что и причины
+        риска: всплеск входящих на новый счёт, незнакомые отправители, быстрый вывод.
+        `show` — показывать ли карточку; `source` всегда `rules` — языковая модель
+        не участвует.'
+      summary: 'Sabyr для получателя: похож ли мой счёт на транзитный (флаг recipient_guard)'
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/recipient-guard/report:
+    post:
+      operationId: recipient_guard_report_create
+      description: Сохраняет сообщение владельца счёта для банка. Наружу ничего не
+        отправляется; повторный вызов новой записи не создаёт.
+      summary: «Это не мои операции» — сообщить в банк (флаг recipient_guard)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/recipients/{account_number}/passport:
     get:
       operationId: recipients_passport_retrieve
@@ -530,6 +582,33 @@ paths:
         required: true
       responses:
         '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/recipient-login:
+    get:
+      operationId: stage_recipient_login_retrieve
+      summary: Вход владельцем счёта-получателя выбранной сессии (флаг recipient_guard)
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
           content:
             application/json:
               schema:

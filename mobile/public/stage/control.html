@@ -88,6 +88,14 @@
           В QR зашит ключ ведущего — не показывайте его залу.</div>
         <button class="btn soft" id="show-trusted-qr">Показать QR</button>
         <div class="qr-small hidden" id="trusted-qr"></div>
+        <div class="hidden" id="recipient-box">
+          <strong>Тот же телефон — владелец счёта-получателя</strong>
+          <div class="note">Флаг «Sabyr для получателя»: телефон входит как владелец счёта, на который переводит
+            доброволец (синтетический Ерлан, 23 года), и видит предупреждение об ответственности. Чтобы вернуться
+            к доверенному лицу — отсканируйте верхний QR ещё раз.</div>
+          <button class="btn soft" id="show-recipient-qr">Показать QR</button>
+          <div class="qr-small hidden" id="recipient-qr"></div>
+        </div>
         <strong>Телефон команды с приложением — настоящий звонок</strong>
         <div class="note">Android с установленным APK: «Сбросить демо», затем отсканировать этот QR камерой телефона
           (или ввести код <code id="stage-code"></code> в демо-меню приложения). Когда «мошенник» позвонит на этот
@@ -173,6 +181,11 @@ $('show-trusted-qr').onclick = () => {
   box.innerHTML = qrSvg(url);
   box.classList.toggle('hidden');
 };
+$('show-recipient-qr').onclick = () => {
+  const box = $('recipient-qr');
+  box.innerHTML = qrSvg(`${appBase(state)}/demo/${state.code}/recipient#key=${encodeURIComponent(key)}`);
+  box.classList.toggle('hidden');
+};
 $('show-app-qr').onclick = () => {
   const box = $('app-qr');
   // ключа ведущего здесь нет: телефон команды входит как обычный доброволец
@@ -200,6 +213,7 @@ function render() {
   for (const b of $('view').children) b.classList.toggle('on', b.dataset.view === (state.view || 'scene'));
   $('sound').textContent = state.sound ? 'Звуки на сцене: вкл' : 'Звуки на сцене: выкл';
   $('lang').value = state.lang;
+  $('recipient-box').classList.toggle('hidden', !state.recipient_guard);
   $('shadow-row').classList.toggle('hidden', !state.shadow);
   $('shadow').disabled = $('shadow-run').disabled = !state.pinned;
   $('shadow').classList.toggle('on', !!state.shadow?.on);

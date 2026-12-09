@@ -29,3 +29,10 @@ class ShadowDecision(models.Model):
     scheme = models.CharField(max_length=32, blank=True)
     detail = models.JSONField(default=dict)         # причины и оценки сторон, как их вернула модель
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class RecipientReport(models.Model):
+    """E3. Владелец счёта, похожего на транзитный, сообщил банку: «это не мои операции»."""
+    account = models.OneToOneField("bank.Account", on_delete=models.CASCADE, related_name="owner_report")
+    detail = models.JSONField(default=dict)         # что клиент видел в предупреждении в момент сообщения
+    created_at = models.DateTimeField(auto_now_add=True)

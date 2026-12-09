@@ -22,6 +22,7 @@ urlpatterns = [
     path("stage/<str:code>/shadow-run", views.shadow_run),
     path("stage/<str:code>/trusted", views.trusted),
     path("stage/<str:code>/trusted-login", views.trusted_login),
+    path("stage/<str:code>/recipient-login", views.recipient_login),
     path("stage/<str:code>/pin", views.pin),
     path("stage/<str:code>/second-act", views.second_act),
     path("stage/<str:code>/reset", views.reset),

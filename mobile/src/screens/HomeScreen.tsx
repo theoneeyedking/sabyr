@@ -5,6 +5,7 @@ import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'r
 
 import { LangSwitch } from '../components/LangSwitch';
 import { Logo } from '../components/Logo';
+import { RecipientGuardCard } from '../components/RecipientGuard';
 import { Icon, type IconName } from '../components/Icon';
 import { Breathing, PressableScale, Reveal, useSvgId } from '../components/Motion';
 import { Divider, IconBadge, Screen } from '../components/ui';
@@ -88,6 +89,8 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
           </View>
         </Reveal>
       ) : null}
+
+      <RecipientGuardCard active={!!flags.recipient_guard && focused} />
 
       <Reveal index={1}>
         <View style={styles.balanceCard}>

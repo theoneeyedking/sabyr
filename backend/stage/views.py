@@ -283,6 +283,21 @@ def trusted_login(request, code):
                      "session_id": session.id})
 
 
+@extend_schema(summary="Вход владельцем счёта-получателя выбранной сессии (флаг recipient_guard)", tags=TAG, auth=[],
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def recipient_login(request, code):
+    from features import recipient_guard
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("recipient_guard")
+    session, owner = recipient_guard.demo_owner(stage)
+    return Response({"token": owner.api_token, "client": client_json(owner), "session_id": session.id})
+
+
 @extend_schema(summary="Выбрать сессию, за которой следят пульт и экран", tags=TAG, auth=[], request=_Pin,
                responses={200: OpenApiTypes.OBJECT})
 @api_view(["POST"])

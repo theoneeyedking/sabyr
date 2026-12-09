@@ -9,7 +9,7 @@ from intervention.services import InterventionError
 
 from sabyr.api import lang_of
 
-from . import callcenter, next_steps, scenario
+from . import callcenter, next_steps, recipient_guard, scenario
 
 TAG = ["features"]
 
@@ -51,3 +51,25 @@ def next_steps_view(request, transfer_id):
     if data is None:
         raise InterventionError("transfer_not_found", "Перевод не найден", status=404)
     return Response(data)
+
+
+@extend_schema(summary="Sabyr для получателя: похож ли мой счёт на транзитный (флаг recipient_guard)", tags=TAG,
+               description="Предупреждение владельцу счёта по тем же правилам, что и причины риска: всплеск входящих "
+                           "на новый счёт, незнакомые отправители, быстрый вывод. `show` — показывать ли карточку; "
+                           "`source` всегда `rules` — языковая модель не участвует.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+def recipient_guard_view(request):
+    require("recipient_guard")
+    return Response(recipient_guard.status(request.user, lang_of(request)))
+
+
+@extend_schema(summary="«Это не мои операции» — сообщить в банк (флаг recipient_guard)", tags=TAG, request=None,
+               description="Сохраняет сообщение владельца счёта для банка. Наружу ничего не отправляется; "
+                           "повторный вызов новой записи не создаёт.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+def recipient_guard_report(request):
+    require("recipient_guard")
+    recipient_guard.report(request.user)
+    return Response(recipient_guard.status(request.user, lang_of(request)))

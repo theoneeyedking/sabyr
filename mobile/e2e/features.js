@@ -240,6 +240,32 @@ const FEATURES = {
       await shot('after');
     },
   },
+  // E3. Sabyr для получателя: владелец счёта-дропа видит предупреждение и сообщает в банк; у Гульнары карточки нет
+  recipient_guard: {
+    title: 'E3 Sabyr для получателя', flags: ['recipient_guard'],
+    async run({ page, browser, code, shot, note, device }) {
+      await openTransfer(page, code);
+      await page.waitForTimeout(1500);
+      must(!(await page.$(tid('recipient-guard'))), 'обычный клиент увидел предупреждение для получателя');
+      await shot('before');
+      const octx = await browser.newContext({ ...ALL[device].profile, locale: 'ru-RU' });
+      const owner = await octx.newPage();
+      await owner.goto(`${BASE}/demo/${code}/recipient#key=${encodeURIComponent(KEY)}`, { timeout: 90000 });
+      await owner.waitForSelector(tid('recipient-guard'), { timeout: 90000 });
+      must((await owner.$$(tid('recipient-sign'))).length >= 2, 'меньше двух признаков');
+      must(/232-1/.test(await owner.textContent(tid('recipient-law'))), 'нет статьи об ответственности');
+      await shot('phone', owner);
+      await owner.click(tid('recipient-report'));
+      await owner.waitForSelector(tid('recipient-reported'), { timeout: 30000 });
+      await shot('after', owner);
+      const desk = await deskPage(browser, '/stage/bank.html');
+      await desk.waitForSelector('.owner-report', { timeout: 30000 });
+      note((await desk.textContent('.owner-report')).replace(/\s+/g, ' ').trim().slice(0, 110));
+      await shot('cabinet', desk);
+      await desk.context().close();
+      await octx.close();
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],
