@@ -91,9 +91,10 @@ export function HistoryScreen({ navigation }: ScreenProps<'History'>) {
         const tone = item.risk_level ? levelColor[item.risk_level] : null;
         return (
           <Reveal key={item.transfer_id} index={groupIndex + index}>
+           <View style={styles.item}>
             <PressableScale
               disabled={!unfinished || opening != null} onPress={() => void open(item)}
-              testID="history-item" style={styles.item} scaleTo={0.98}
+              testID="history-item" style={styles.itemBody} scaleTo={0.98}
             >
               <View style={styles.head}>
                 {done ? (
@@ -130,13 +131,14 @@ export function HistoryScreen({ navigation }: ScreenProps<'History'>) {
                   </View>
                 ) : null}
               </View>
-              {scamOn && (scam[item.transfer_id] || scamAvailable.includes(item.transfer_id)) ? (
-                <ScamReportBlock
-                  transferId={item.transfer_id} report={scam[item.transfer_id]}
-                  onReported={(r) => setScam((m) => ({ ...m, [r.transfer_id]: r }))}
-                />
-              ) : null}
             </PressableScale>
+            {scamOn && (scam[item.transfer_id] || scamAvailable.includes(item.transfer_id)) ? (
+              <ScamReportBlock
+                transferId={item.transfer_id} report={scam[item.transfer_id]}
+                onReported={(r) => setScam((m) => ({ ...m, [r.transfer_id]: r }))}
+              />
+            ) : null}
+           </View>
           </Reveal>
         );
           })}
@@ -156,6 +158,7 @@ const styles = StyleSheet.create({
   item: {
     backgroundColor: colors.surface, borderRadius: radius.card, padding: space.md + 2, gap: space.sm + 2, ...shadow.card,
   },
+  itemBody: { gap: space.sm + 2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 },
   name: { fontFamily: fonts.semibold, fontSize: font.body, lineHeight: 24, letterSpacing: -0.2, color: colors.ink },
   amount: { fontFamily: fonts.bold, fontSize: font.body, lineHeight: 26, color: colors.ink },

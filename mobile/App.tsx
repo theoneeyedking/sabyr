@@ -51,7 +51,7 @@ function Root() {
   return (
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator
-        initialRouteName={signedIn && stage?.role === 'trusted' ? 'Trusted' : undefined}
+        initialRouteName={signedIn && stage?.role === 'trusted' && !stage.persona ? 'Trusted' : undefined}
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
       >
         {signedIn ? (
