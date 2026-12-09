@@ -105,6 +105,9 @@ def main() -> int:
                 dead = not container_running(service)
                 if (fails >= FAILS_TO_RESTART or dead) and time.time() - last_restart > COOLDOWN:
                     if not internet():
+                        # интернета нет — счёт неудач начинаем заново: после возвращения сети туннель
+                        # обычно поднимается сам с тем же адресом, пересоздавать его (и менять QR) рано
+                        fails = 0
                         if not said_offline:
                             log("! у ноутбука нет интернета — перезапуск не поможет. План Б: docs/final-runbook.md")
                             said_offline = True
@@ -113,14 +116,18 @@ def main() -> int:
                         restart_tunnel(service)
                         restarts, last_restart, fails = restarts + 1, time.time(), 0
                         if not named:
-                            new = sp.quick_tunnel_url()
-                            if new:
-                                sp.reachable(new)
-                                sp.api(local, key, f"/stage/{stage['code']}/settings", {"public_url": new})
-                                log(f"новый адрес записан в QR: {new}")
-                                url, ok = new, alive(new)
-                            else:
-                                log("! новый адрес не получен — проверьте интернет и журнал контейнера tunnel")
+                            try:
+                                new = sp.quick_tunnel_url()
+                                if new:
+                                    sp.reachable(new)
+                                    sp.api(local, key, f"/stage/{stage['code']}/settings", {"public_url": new})
+                                    log(f"новый адрес записан в QR: {new}")
+                                    url, ok = new, alive(new)
+                                else:
+                                    log("! новый адрес не получен — проверьте интернет и журнал контейнера tunnel")
+                            except Exception as exc:   # сторож не должен умирать: попробует на следующем круге
+                                log(f"! новый адрес не записан в QR ({type(exc).__name__}) — повторю")
+                                last_restart = 0.0
         if stage is not None:
             try:
                 sp.api(local, key, "/stage/heartbeat", {"name": "tunnel", "detail": {

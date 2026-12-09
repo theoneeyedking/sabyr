@@ -519,7 +519,7 @@
       if (k === 'ArrowRight' || k === ' ' || k === 'PageDown' || k === 'Enter') { e.preventDefault(); next(); }
       else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); prev(); }
       else if (k === 'Home') home();
-      else if (k === 'End') go(slides.length - 1, 0);
+      else if (k === 'End') go(line.length ? line[line.length - 1] : slides.length - 1, 0);
       else if (k === 'f' || k === 'F' || k === 'а' || k === 'А') fullscreen();
       else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleCaptions();
       else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleCapLang();

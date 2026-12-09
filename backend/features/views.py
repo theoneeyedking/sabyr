@@ -1,5 +1,5 @@
-import re
 """API новых функций. Каждая ручка отвечает 404 `feature_off`, пока её флаг выключен."""
+import re
 from decimal import Decimal, InvalidOperation
 
 from drf_spectacular.types import OpenApiTypes
@@ -18,7 +18,7 @@ from . import callcenter, next_steps, recipient_guard, report_scam, safe, scenar
 
 TAG = ["features"]
 
-_RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+_RANGE = re.compile(r"bytes=(\d{0,12})-(\d{0,12})$")
 
 
 def require(flag: str) -> None:

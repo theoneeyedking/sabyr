@@ -24,7 +24,7 @@ kill_part() {
   case "$1" in
     ledger) docker stop -t 2 "${FABRIC[@]}" >/dev/null ;;
     ws)     docker stop -t 2 sabyr-ws-1 >/dev/null ;;
-    llm)    docker exec -u root sabyr-backend-1 sh -c "cp /etc/hosts /tmp/hosts.chaos && echo '203.0.113.1 $LLM_HOST' >> /etc/hosts" ;;
+    llm)    docker exec -u root sabyr-backend-1 sh -c "grep -q '^203.0.113.1 ' /etc/hosts || echo '203.0.113.1 $LLM_HOST' >> /etc/hosts" ;;
   esac
 }
 restore_part() {
@@ -32,13 +32,19 @@ restore_part() {
     ledger) docker start orderer.example.com peer0.org1.example.com peer0.org2.example.com >/dev/null; sleep 6
             docker start sabyr-ledger-gateway-1 >/dev/null ;;
     ws)     docker start sabyr-ws-1 >/dev/null ;;
-    llm)    docker exec -u root sabyr-backend-1 sh -c "[ -f /tmp/hosts.chaos ] && cat /tmp/hosts.chaos > /etc/hosts; true" ;;
+    llm)    docker exec -u root sabyr-backend-1 sh -c "grep -v '^203.0.113.1 ' /etc/hosts > /tmp/hosts.clean; cat /tmp/hosts.clean > /etc/hosts; true" ;;
   esac
 }
 
+# прервали посреди проверки (Ctrl+C, сбой) — стенд не должен остаться без реестра, сокета или модели
+current=""
+cleanup() { [ -n "$current" ] && restore_part "$current" 2>/dev/null; current=""; }
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT TERM
+
 fail=0
 for mode in "${@:-ledger llm ws}"; do for m in $mode; do
-  S="$SIG/$m"; mkdir -p "$S"; chmod 777 "$S"      # у каждой проверки свой каталог сигналов
+  current="$m"; S="$SIG/$m"; mkdir -p "$S"; chmod 777 "$S"      # у каждой проверки свой каталог сигналов
   docker run --rm --network host -v "$ROOT":/w:ro -v "$OUT":/shots -v "$S":/sig -w /w/mobile \
     -e STAGE_URL="$URL" -e STAGE_KEY="$KEY" -e CHAOS="$m" -e CHAOS_SIG=/sig -e CHAOS_SHOTS=/shots \
     sabyr-pw-net sh -c 'node e2e/chaos.js; echo $? > /sig/exit' 2>&1 | grep -vF "$KEY" &
@@ -51,6 +57,7 @@ for mode in "${@:-ledger llm ws}"; do for m in $mode; do
   wait "$pid"
   [ "$(cat "$S/exit" 2>/dev/null)" = 0 ] || fail=1
   restore_part "$m" 2>/dev/null   # на случай, если сценарий упал раньше сигнала «поднять»
+  current=""
 done; done
 [ "$fail" = 0 ] && echo "✓ Все проверки на отказ пройдены" || echo "✗ Есть проверки на отказ с ошибкой — снимки в mobile/e2e/chaos-shots"
 exit "$fail"
