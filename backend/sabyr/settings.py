@@ -36,6 +36,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "sabyr.middleware.SimpleCorsMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "sabyr.ratelimit.RateLimitMiddleware",
 ]
 
 ROOT_URLCONF = "sabyr.urls"
@@ -136,5 +137,13 @@ STAGE_PUBLIC_URL = os.environ.get("STAGE_PUBLIC_URL", "").rstrip("/")
 # Без REDIS_URL рассылки нет, телефон и пульт обновляются опросом.
 ASGI_APPLICATION = "sabyr.asgi.application"
 REDIS_URL = os.environ.get("REDIS_URL", "")
+# D3. Лимит запросов в минуту (sabyr/ratelimit.py): по токену клиента, по тяжёлым ручкам, по адресу без токена,
+# по неверному ключу ведущего. RATE_LIMIT=0 выключает; без Redis лимита нет.
+RATE_LIMIT = {
+    "token": int(os.environ.get("RATE_LIMIT_TOKEN", "600")),
+    "heavy": int(os.environ.get("RATE_LIMIT_HEAVY", "30")),
+    "address": int(os.environ.get("RATE_LIMIT_ADDRESS", "1200")),
+    "bad_key": int(os.environ.get("RATE_LIMIT_BAD_KEY", "30")),
+} if env_bool("RATE_LIMIT", True) else None
 CHANNEL_LAYERS = {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer",
                               "CONFIG": {"hosts": [REDIS_URL]}}} if REDIS_URL else {}
