@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — досье спора</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="stage.css">
+<style>
+  /* Страница для печати на A4: светлая, без теней; на проекторе читается крупно */
+  body.dossier { background: #EEF1F5; color: #0F1B2A; margin: 0; padding: 24px 16px 48px; font-size: 16px; line-height: 1.45; }
+  .dossier main { max-width: 860px; margin: 0 auto; background: #fff; border-radius: 18px; padding: 36px 40px; display: grid; gap: 22px; }
+  .d-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-bottom: 2px solid #0F1B2A; padding-bottom: 16px; }
+  .d-head h1 { margin: 0; font-size: 30px; letter-spacing: -.02em; }
+  .d-head small { display: block; color: #5A6B7E; font-size: 14px; margin-top: 4px; }
+  .d-verdict { font-size: 15px; font-weight: 700; padding: 8px 14px; border-radius: 12px; white-space: nowrap; }
+  .d-verdict.ok { background: #DDF5EE; color: #0C7A68; }
+  .d-verdict.bad { background: #FBE3D7; color: #A4461C; }
+  .d-verdict.wait { background: #E7EDF4; color: #33465C; }
+  .dossier h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #5A6B7E; }
+  .d-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .d-grid div { background: #F4F6F9; border-radius: 12px; padding: 12px 14px; }
+  .d-grid small { display: block; color: #5A6B7E; font-size: 12.5px; }
+  .d-grid b { font-size: 19px; }
+  .d-reasons { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+  .d-reasons .kz { display: block; color: #5A6B7E; font-size: 14.5px; }
+  .d-tag { font-size: 11.5px; font-weight: 700; background: #E7EDF4; border-radius: 6px; padding: 1px 6px; margin-left: 6px; color: #33465C; white-space: nowrap; }
+  .d-time { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+  .d-time li { display: grid; grid-template-columns: 92px 1fr; gap: 14px; padding: 9px 0; border-top: 1px solid #E7EDF4; }
+  .d-time li:first-child { border-top: 0; }
+  .d-time time { font-variant-numeric: tabular-nums; color: #5A6B7E; font-size: 14.5px; }
+  .d-time q { quotes: "«" "»"; }
+  .d-time code, .d-check code { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: #5A6B7E; word-break: break-all; }
+  .d-check { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .d-check div { background: #F4F6F9; border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; }
+  .d-check .match { grid-column: 1 / -1; font-weight: 700; }
+  .d-check .match.ok { background: #DDF5EE; color: #0C7A68; }
+  .d-check .match.bad { background: #FBE3D7; color: #A4461C; }
+  .d-note { font-size: 13px; color: #5A6B7E; }
+  .d-actions { display: flex; gap: 10px; max-width: 860px; margin: 0 auto 14px; }
+  @media (max-width: 700px) { .dossier main { padding: 22px 18px; } .d-grid, .d-check { grid-template-columns: 1fr 1fr; } .d-head { flex-direction: column; } }
+  @media print {
+    body.dossier { background: #fff; padding: 0; font-size: 11.5pt; }
+    .dossier main { border-radius: 0; padding: 0; max-width: none; gap: 14pt; }
+    .d-actions { display: none; }
+    .d-grid div, .d-check div { background: none; border: 1px solid #C9D2DD; }
+    section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body class="dossier">
+<div class="d-actions">
+  <button class="btn" id="print" type="button">Напечатать</button>
+  <a class="btn soft" id="to-bank">Кабинет банка</a>
+</div>
+<main id="page"><div class="note" id="msg">Загружаем досье…</div></main>
+
+<script type="module">
+import { LEDGER_LABEL, LEVEL_LABEL, STATUS_LABEL, TRUSTED_LABEL, api, esc, money, stageKey } from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+const key = stageKey();
+const transferId = new URLSearchParams(location.search).get('t') || '';
+const keep = new URLSearchParams(location.search); keep.delete('t');
+$('to-bank').href = `bank.html${keep.toString() ? `?${keep}` : ''}`;
+$('print').onclick = () => window.print();
+const hms = (iso) => (iso ? new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
+const day = (iso) => new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+
+function timeline(d) {
+  const rows = [];
+  if (d.shown.warned) rows.push({ at: d.shown.at, html: `<b>Клиенту показано предупреждение</b> — риск ${d.shown.score}${d.shown.level === 'high' ? ', пауза перед переводом' : ''}` });
+  for (const m of d.dialogue) {
+    rows.push({ at: m.at, html: m.role === 'user' ? `<b>Клиент ответил:</b> <q>${esc(m.text)}</q>`
+      : `<b>Помощник${m.provider === 'static' ? ' (заготовленный текст)' : ''}:</b> <q>${esc(m.text)}</q>` });
+  }
+  if (d.trusted) {
+    rows.push({ at: d.trusted.asked_at, html: `<b>Запрос доверенному лицу</b> — ${esc(d.trusted.name)}` });
+    if (d.trusted.responded_at) rows.push({ at: d.trusted.responded_at, html: `<b>Доверенное лицо:</b> ${esc((TRUSTED_LABEL[d.trusted.status] || d.trusted.status).toLowerCase())} перевод` });
+  }
+  for (const r of d.records) {
+    const where = r.tx_id ? `<br><code>${r.block != null ? `блок ${r.block} · ` : ''}транзакция ${esc(r.tx_id)}</code>` : '';
+    const state = r.in_ledger ? 'запись в реестре' : r.status === 'failed' ? 'запись в реестр не удалась' : 'записывается в реестр';
+    rows.push({ at: r.timestamp, html: `<b>Fabric:</b> ${esc(LEDGER_LABEL[r.response] || r.response)} — ${state}${where}` });
+  }
+  if (d.completed_at) rows.push({ at: d.completed_at, html: `<b>Итог:</b> ${esc(STATUS_LABEL[d.status] || d.status)}` });
+  rows.sort((a, b) => new Date(a.at) - new Date(b.at));
+  return rows.map((r) => `<li><time>${hms(r.at)}</time><span>${r.html}</span></li>`).join('');
+}
+
+function render(d) {
+  const c = d.check;
+  const verdict = !c ? ['wait', 'Предупреждения не было'] : c.verified ? ['ok', '✓ Записи совпадают с реестром']
+    : c.ledger_status !== 'ok' ? ['wait', 'Реестр ещё не ответил'] : ['bad', '✗ Расхождение с реестром'];
+  document.title = `Досье спора · ${money(d.amount)} · ${hms(d.created_at)}`;
+  $('page').innerHTML = `
+    <div class="d-head">
+      <div><h1>Досье спора</h1><small>Перевод от ${day(d.created_at)}, ${hms(d.created_at)} · ${esc(d.transfer_id)}</small></div>
+      <span class="d-verdict ${verdict[0]}" id="verdict">${verdict[1]}</span>
+    </div>
+    <section>
+      <h2>Перевод</h2>
+      <div class="d-grid">
+        <div><small>Клиент</small><b>${esc(d.client.name)}</b><small>${esc(d.client.bank)}</small></div>
+        <div><small>Сумма</small><b>${money(d.amount)}</b></div>
+        <div><small>Получатель</small><b>${esc(d.recipient.account)}</b><small>${esc(d.recipient.bank)}</small></div>
+        <div><small>Итог</small><b>${esc(STATUS_LABEL[d.status] || d.status)}</b></div>
+      </div>
+    </section>
+    <section>
+      <h2>Что показали клиенту в ${hms(d.shown.at)}</h2>
+      <p style="margin:0 0 10px">Риск <b>${d.shown.score}</b> из 100 (${esc((LEVEL_LABEL[d.shown.level] || '').toLowerCase())}). Похоже на схему: <b>${esc(d.shown.scheme)}</b>.</p>
+      <ol class="d-reasons">${d.shown.reasons.map((r) => `<li>${esc(r.ru)}${r.rule ? '<span class="d-tag">правило</span>' : ''}${r.source === 'llm' ? '<span class="d-tag">текст ИИ, факты проверены</span>' : ''}<span class="kz">${esc(r.kz)}</span></li>`).join('')}</ol>
+    </section>
+    <section>
+      <h2>Хронология</h2>
+      <ul class="d-time">${timeline(d)}</ul>
+    </section>
+    ${c ? `<section>
+      <h2>Проверка по реестру (${esc(c.bank)}, ${esc(c.msp_id)})</h2>
+      <div class="d-check">
+        <div><small>Хэш предупреждения, посчитанный заново из текстов банка</small><code>${esc(c.warning_hash)}</code></div>
+        <div><small>Хэш предупреждения в Hyperledger Fabric</small><code>${esc(c.ledger_warning_hash || '—')}</code></div>
+        <div class="match ${c.warning_matches ? 'ok' : 'bad'}">${c.warning_matches ? 'Совпадает: текст предупреждения после показа не менялся.'
+          : c.ledger_status === 'ok' ? 'Не совпадает: текст в банке отличается от того, что записано в реестре.' : 'Реестр ещё не ответил — проверка не выполнена.'}</div>
+      </div>
+    </section>` : ''}
+    <p class="d-note">Сформировано ${new Date().toLocaleString('ru-RU')} из данных стенда Sabyr. Тексты хранятся в банке; в реестре — только их
+      хэши (HMAC-SHA256). Изменить запись реестра задним числом не может ни один участник. Данные синтетические.</p>`;
+}
+
+(async () => {
+  if (!key) { $('msg').textContent = 'Нет ключа ведущего — откройте досье из кабинета банка.'; return; }
+  try {
+    const st = await api(key, 'GET', '/api/stage/current');
+    render(await api(key, 'GET', `/api/stage/${st.code}/dossier/${encodeURIComponent(transferId)}`));
+  } catch (e) { $('msg').textContent = e.code === 'feature_off' ? 'Досье спора выключено (флаг dispute_dossier).' : e.message; }
+})();
+</script>
+</body>
+</html>
