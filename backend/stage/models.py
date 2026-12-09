@@ -17,6 +17,9 @@ class Stage(models.Model):
     lang = models.CharField(max_length=2, default="ru")
     # Сессия, за которой следят пульт и экран сцены (первая после сброса; переключается с пульта)
     pinned = models.ForeignKey("DemoSession", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Адрес стенда для телефонов (его кодирует QR). Задаётся на ходу — например, `make stage-up` записывает сюда
+    # адрес туннеля; пусто — STAGE_PUBLIC_URL из окружения, а без него — адрес, по которому открыт экран сцены
+    public_url = models.CharField(max_length=200, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
 

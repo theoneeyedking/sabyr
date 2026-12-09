@@ -648,3 +648,17 @@ def test_volunteer_cannot_remove_son_instantly(stage, ledger):
     assert r.status_code in (200, 204), r.content
     contact = api.get("/api/me").json()["trusted_contact"]
     assert contact is not None and contact["pending"]["action"] == "remove"
+
+
+def test_public_url_is_set_at_runtime(stage, operator, settings):
+    """Адрес туннеля меняется при каждом запуске — он задаётся с пульта, без перезапуска сервера."""
+    settings.STAGE_PUBLIC_URL = "https://from-env.example"
+    code = operator.get("/api/stage/current").json()["code"]
+    assert operator.get(f"/api/stage/{code}").json()["public_url"] == "https://from-env.example"
+    r = operator.post(f"/api/stage/{code}/settings", {"public_url": "https://abc.trycloudflare.com/"}, format="json")
+    assert r.status_code == 200 and r.json()["public_url"] == "https://abc.trycloudflare.com"
+    assert operator.post(f"/api/stage/{code}/settings", {"lang": "kz"}, format="json").json()["public_url"] \
+        == "https://abc.trycloudflare.com"                       # смена языка адрес не трогает
+    assert operator.post(f"/api/stage/{code}/settings", {"public_url": "не адрес"}, format="json").status_code == 400
+    r = operator.post(f"/api/stage/{code}/settings", {"public_url": ""}, format="json")
+    assert r.json()["public_url"] == "https://from-env.example"  # пусто — снова адрес из окружения

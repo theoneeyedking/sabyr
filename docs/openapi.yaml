@@ -431,7 +431,10 @@ paths:
   /api/stage/{code}/settings:
     post:
       operationId: stage_settings_create
-      summary: Язык новых демо-сессий
+      description: '`public_url` — адрес, который кодирует QR (его записывает `make
+        stage-up` после запуска туннеля). Экран сцены и пульт получают новый адрес
+        сразу, без перезапуска.'
+      summary: 'Настройки сцены: язык новых демо-сессий и адрес стенда для телефонов'
       parameters:
       - in: path
         name: code
@@ -451,7 +454,6 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/StageSettingsRequest'
-        required: true
       responses:
         '200':
           content:
@@ -1286,8 +1288,13 @@ components:
       properties:
         lang:
           $ref: '#/components/schemas/LangEnum'
-      required:
-      - lang
+        public_url:
+          oneOf:
+          - type: string
+            format: uri
+            maxLength: 200
+          - type: string
+            maxLength: 0
     StageTrustedRequest:
       type: object
       properties:

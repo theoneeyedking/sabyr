@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load tunnel tunnel-stop apk
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -34,12 +34,24 @@ stage-load: ## Нагрузочный прогон живого демо: 30 з�
 	python3 scripts/stage_load.py
 
 PROD_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.prod.yml
-tunnel: ## Временный публичный адрес для телефонов (Cloudflare Quick Tunnel). Открывает стенд в интернет!
-	$(PROD_COMPOSE) --profile tunnel up -d --force-recreate tunnel
-	@python3 scripts/tunnel_url.py
+# Постоянный туннель включается сам, если в .env есть CLOUDFLARE_TUNNEL_TOKEN (см. docs/tunnel.md)
+TUNNEL = $(if $(shell grep -sE '^CLOUDFLARE_TUNNEL_TOKEN=.+' .env),tunnel-named,tunnel)
 
-tunnel-stop: ## Закрыть временный публичный адрес
-	$(PROD_COMPOSE) --profile tunnel stop tunnel
+stage-up: .env ## Весь стенд живого демо одной командой: реестр, сервер, публичный адрес, QR, проверка готовности
+	$(MAKE) demo-start COMPOSE="$(PROD_COMPOSE)"
+	$(PROD_COMPOSE) --profile ledger up -d web
+	$(MAKE) tunnel
+	python3 scripts/preflight.py
+
+stage-down: tunnel-stop ## Закрыть публичный адрес (стенд продолжает работать на этой машине)
+
+tunnel: ## Публичный адрес для телефонов (Cloudflare Tunnel) и QR из него. Открывает стенд в интернет!
+	$(PROD_COMPOSE) --profile $(TUNNEL) up -d --force-recreate $(TUNNEL)
+	@python3 scripts/stage_public.py
+
+tunnel-stop: ## Закрыть публичный адрес
+	$(PROD_COMPOSE) --profile tunnel --profile tunnel-named stop tunnel tunnel-named
+	@python3 scripts/stage_public.py --clear
 
 apk: ## APK для Android без SDK на машине: make apk API=http://<IP ноутбука>:18080 (около 5 минут)
 	scripts/build_apk.sh "$(API)"

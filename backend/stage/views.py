@@ -24,7 +24,10 @@ _Join = inline_serializer("DemoJoinRequest", {"device_id": serializers.CharField
 _Call = inline_serializer("StageCallRequest", {"on_call": serializers.BooleanField()})
 _Decision = inline_serializer("StageTrustedRequest", {"decision": serializers.ChoiceField(choices=["approve", "decline"])})
 _Pin = inline_serializer("StagePinRequest", {"session_id": serializers.IntegerField()})
-_Settings = inline_serializer("StageSettingsRequest", {"lang": serializers.ChoiceField(choices=["kz", "ru"])})
+_Settings = inline_serializer("StageSettingsRequest", {
+    "lang": serializers.ChoiceField(choices=["kz", "ru"], required=False),
+    # Адрес стенда для телефонов: пустая строка — вернуться к STAGE_PUBLIC_URL из окружения
+    "public_url": serializers.URLField(required=False, allow_blank=True, max_length=200)})
 
 
 def _operator_stage(request, code: str | None = None) -> Stage | None:
@@ -100,14 +103,21 @@ def state(request, code):
     return Response(services.stage_state(_operator_stage(request, code)))
 
 
-@extend_schema(summary="Язык новых демо-сессий", tags=TAG, auth=[], request=_Settings, responses={200: OpenApiTypes.OBJECT})
+@extend_schema(summary="Настройки сцены: язык новых демо-сессий и адрес стенда для телефонов", tags=TAG, auth=[],
+               description="`public_url` — адрес, который кодирует QR (его записывает `make stage-up` после запуска "
+                           "туннеля). Экран сцены и пульт получают новый адрес сразу, без перезапуска.",
+               request=_Settings, responses={200: OpenApiTypes.OBJECT})
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
 def stage_settings(request, code):
     stage = _operator_stage(request, code)
-    stage.lang = parse(_Settings, request.data)["lang"]
-    stage.save(update_fields=["lang"])
+    data = parse(_Settings, request.data)
+    if "lang" in data:
+        stage.lang = data["lang"]
+    if "public_url" in data:
+        stage.public_url = data["public_url"].rstrip("/")
+    stage.save(update_fields=["lang", "public_url"])
     services.broadcast_stage(stage.id)
     return Response(services.stage_state(stage))
 

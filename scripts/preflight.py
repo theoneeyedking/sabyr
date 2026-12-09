@@ -105,6 +105,21 @@ def main() -> int:
         return 1
 
     checks = report["checks"] + [websocket_check(base, stage["code"], args.key)]
+    public = (stage.get("public_url") or "").rstrip("/")
+    if public and public != base and urlparse(public).hostname not in ("localhost", "127.0.0.1"):
+        # Адрес из QR: телефоны зала ходят через него, поэтому проверяем и страницу, и API, и WebSocket
+        title = "Публичный адрес (QR для телефонов)"
+        try:
+            call(f"{public}/api/stage/health", args.key, timeout=20)
+            ws = websocket_check(public, stage["code"], args.key)
+            if ws["status"] == "ok":
+                checks.append({"title": title, "status": "ok", "detail": f"{public} — API и WebSocket отвечают"})
+            else:
+                checks.append({"title": title, "status": "warn", "detail": f"{public} — API отвечает, WebSocket нет: "
+                                                                           f"{ws['detail']}"})
+        except (urllib.error.URLError, OSError) as e:
+            checks.append({"title": title, "status": "fail",
+                           "detail": f"{public} не отвечает ({e}). Туннель упал или адрес устарел — make tunnel"})
     if args.llm:
         probe = call(f"{base}/api/stage/health/llm", args.key, "POST")
         checks.append({"title": "Проба LLM настоящим запросом", "status": probe["status"], "detail": probe["detail"]})
@@ -122,7 +137,7 @@ def main() -> int:
         print("  по адресу, доступному с телефонов, или задайте его в STAGE_PUBLIC_URL в .env:")
         for ip in lan_addresses():
             print(f"    в общей сети Wi-Fi:  http://{ip}:{u.port or 80}/stage/control.html")
-        print("    через интернет:      make tunnel  (временный адрес, открывает стенд наружу)")
+        print("    через интернет:      make tunnel  (публичный адрес, QR перестроится сам)")
     return 1 if worst == "fail" else 0
 
 

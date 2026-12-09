@@ -39,13 +39,29 @@ services:
     depends_on: [backend, ws]
     restart: unless-stopped
 
-  # Временный публичный адрес без своего сервера и домена: make tunnel. Стенд становится доступен из интернета
-  # по случайному адресу *.trycloudflare.com — запускайте только на время показа; закрыть — make tunnel-stop.
+  # Временный публичный адрес без своего сервера и домена: make tunnel (или make stage-up — весь стенд сразу).
+  # Стенд становится доступен из интернета по случайному адресу *.trycloudflare.com — только на время показа;
+  # закрыть — make tunnel-stop. Адрес новый при каждом запуске, поэтому контейнер сам не перезапускается:
+  # иначе QR на сцене молча устарел бы. Упал — make tunnel ещё раз, QR на экране обновится сам.
+  # http2: в мобильных сетях QUIC (UDP 7844) часто режут, а подбор протокола съедает первые секунды.
   tunnel:
     profiles: ["tunnel"]
     image: cloudflare/cloudflared:latest
-    command: ["tunnel", "--no-autoupdate", "--url", "http://web:80"]
+    command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://web:80"]
     depends_on: [web]
+    restart: "no"
+
+  # Постоянный туннель на своём домене (Cloudflare Zero Trust → Tunnels): адрес не меняется, QR можно напечатать.
+  # В .env: CLOUDFLARE_TUNNEL_TOKEN=<токен туннеля> и STAGE_PUBLIC_URL=https://<ваш домен>; в панели Cloudflare
+  # у туннеля — Public Hostname → Service http://web:80. Подробности — docs/tunnel.md.
+  tunnel-named:
+    profiles: ["tunnel-named"]
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [web]
+    restart: unless-stopped
 
 volumes:
   caddy-data:
