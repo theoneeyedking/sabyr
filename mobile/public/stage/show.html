@@ -97,6 +97,7 @@ channel.addEventListener('message', ({ data }) => {
   if (data?.type === 'resync') shown = {};
 });
 channel.postMessage({ type: 'projector-hello' });
+setInterval(() => channel.postMessage({ type: 'projector-ping' }), 2000);
 $('deck').addEventListener('load', () => { shown.deck = null; channel.postMessage({ type: 'projector-hello' }); });
 // Одно нажатие по окну проектора разрешает браузеру звук. Щелчок попадает в тот слой, который сейчас виден
 // (обычно слайды), а звуки играет экран сцены — передаём ему этот жест, чтобы подсказка «включить звук» ушла.

@@ -513,6 +513,7 @@
 
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (params.has('bare')) return;   // слайды внутри окна режиссёра листает только режиссёр
       const k = e.key;
       if (showMode && /^[1-9]$/.test(k)) { openAppendix(Number(k) - 1); wake(); return; }
       if (showMode && (k === 'Escape' || k === '0')) { back(); wake(); return; }

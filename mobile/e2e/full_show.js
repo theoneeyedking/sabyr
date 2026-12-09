@@ -36,7 +36,8 @@ const hashKey = `#key=${encodeURIComponent(KEY)}`;
 
 const defects = [];
 const notes = [];
-const defect = (scene, text) => { defects.push({ scene, text }); console.log(`  ✗ сцена ${scene}: ${text}`); };
+const clean = (text) => String(text).split(KEY).join('…').split(encodeURIComponent(KEY)).join('…');
+const defect = (scene, raw) => { const text = clean(raw); defects.push({ scene, text }); console.log(`  ✗ сцена ${scene}: ${text}`); };
 const ok = (scene, text) => { notes.push({ scene, text }); console.log(`  ✓ сцена ${scene}: ${text}`); };
 
 async function op(method, p, body) {
@@ -63,7 +64,8 @@ async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const speech = await (await fetch(`${LOCAL}/stage/show-speech.json`)).json();
   const plan = Object.fromEntries(speech.scenes.map((s) => [s.n, s]));
-  const { code } = await op('GET', '/api/stage/current');
+  const { code, lang: langBefore } = await op('GET', '/api/stage/current');
+  const flagsBefore = (await op('GET', '/api/stage/flags')).flags.filter((x) => x.enabled).map((x) => x.key);
   console.log(`Полный показ: проектор ${W}×${H}, телефон ${PHONE}, зал — ${PUBLIC}${NET ? ', плохая сеть' : ''}`);
 
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -307,7 +309,10 @@ async function main() {
   } finally {
     if (NET) { try { shapeNetwork(false); } catch { /* нет прав */ } }
     await Promise.race([browser.close(), sleep(15000)]);
-    await op('POST', `/api/stage/${code}/settings`, { view: 'scene' }).catch(() => {});
+    // стенд возвращается как был: вид, язык и флаги (режиссёр на подготовке включил свои)
+    await op('POST', `/api/stage/${code}/settings`, { view: 'scene', lang: langBefore || 'ru' }).catch(() => {});
+    await op('POST', '/api/stage/flags', { all: true, enabled: false }).catch(() => {});
+    for (const key of flagsBefore) await op('POST', '/api/stage/flags', { key, enabled: true }).catch(() => {});
     await op('POST', `/api/stage/${code}/reset`).catch(() => {});
   }
   result.defects = defects;

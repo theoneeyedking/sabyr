@@ -25,7 +25,7 @@ def beat(name: str, detail: dict) -> dict:
 
 
 def beats(prefix: str) -> list[dict]:
-    rows = Heartbeat.objects.filter(name__startswith=prefix).order_by("at")[:200]
+    rows = list(Heartbeat.objects.filter(name__startswith=prefix).order_by("-at")[:200])[::-1]   # последние 200, по времени
     return [{"name": r.name, "at": r.at.isoformat(), "detail": r.detail} for r in rows]
 
 

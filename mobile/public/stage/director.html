@@ -155,6 +155,24 @@ let rehearsal = params.has('rehearsal');
 let fired = {};              // что уже сделано в этой сцене (действия не повторяются при перерисовке)
 const times = {};            // n → {start, end} в секундах от начала показа
 let projectorSeen = 0;
+let shadowDone = false;      // теневой прогон сцены 9 уже запускался в этом показе
+let movedAt = 0;             // когда последний раз сменили сцену (защита от двойного нажатия)
+let actionRetryAt = 0;       // действие сцены не получилось — когда можно повторить
+
+// Показ не должен обнуляться, если окно ведущего перезагрузили: ход показа хранится во вкладке
+const STORE = 'sabyr.director';
+function save() {
+  try { sessionStorage.setItem(STORE, JSON.stringify({ cur, startedAt, sceneAt, times, shadowDone, stopped, fired, rehearsal })); } catch { /* хранилище недоступно */ }
+}
+function restore() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(STORE) || 'null');
+    if (!s || !s.startedAt || Date.now() - s.startedAt > 30 * 60 * 1000) return;   // показ старше получаса не продолжаем
+    cur = s.cur; startedAt = s.startedAt; sceneAt = s.sceneAt || Date.now(); shadowDone = !!s.shadowDone; stopped = s.stopped || null;
+    fired = s.fired || {}; rehearsal = !!s.rehearsal;
+    Object.assign(times, s.times || {});
+  } catch { /* повреждённая запись — начинаем с начала */ }
+}
 
 const op = (method, path, body) => api(key, method, `/api/stage/${state.code}${path}`, body);
 function log(text, err) {
@@ -164,7 +182,7 @@ function log(text, err) {
 }
 /** Действие пульта от имени ведущего: ошибка не останавливает показ, только пишется в журнал. */
 async function act(title, fn) {
-  try { await fn(); log(title); } catch (e) { log(`${title}: не получилось — ${e.message || e}`, true); }
+  try { await fn(); log(title); return true; } catch (e) { log(`${title}: не получилось — ${e.message || e}`, true); return false; }
 }
 
 // ----------------------------------------------------------------------------------------------------- сцены
@@ -176,7 +194,11 @@ const t = () => p()?.transfer;
 // перевод, остановленный на глазах у зала: его досье показывает сцена 8 (после теневого прогона сцены 9
 // «последним» у сессии становится уже другой перевод)
 let stopped = null;
-function remember() { if (!p()) stopped = null; else if (t() && t().risk.level !== 'low' && t().status !== 'completed') stopped = t().transfer_id; }
+function remember() {
+  const was = stopped;
+  if (!p()) stopped = null; else if (t() && t().risk.level !== 'low') stopped = t().transfer_id;
+  if (was !== stopped) save();
+}
 const SCENES = {
   1: { cues: [{ at: 0, deck: ['s-story', 'last'] }, { at: 26, deck: ['s-scale', 'last'] }] },
   2: { cues: [{ at: 0, deck: ['s-exists', 'last'] }] },
@@ -188,7 +210,7 @@ const SCENES = {
   },
   4: {
     cues: [{ at: 0, layer: 'stage' }],
-    enter: () => { if (p()?.on_call) act('трубку положили', () => op('POST', '/call', { on_call: false })); },
+    enter: () => { if (p()) act('трубку положили', () => op('POST', '/call', { on_call: false })); },
     expect: () => !!t() && t().risk.level !== 'low', within: 15, waitText: 'Экран паузы не появился',
   },
   5: { cues: [{ at: 0, layer: 'stage' }], expect: () => (t()?.assistant_messages || []).length > 0, within: 12, waitText: 'Помощник не задал вопрос' },
@@ -196,7 +218,8 @@ const SCENES = {
     cues: [{ at: 0, layer: 'stage' }],
     action: {
       title: 'Данияр: отклонить',
-      run: () => { if (t() && t().trusted_request?.status === 'pending') return act('близкий отклонил перевод', () => op('POST', '/trusted', { decision: 'decline' })); return null; },
+      run: () => (t() && t().trusted_request?.status === 'pending' ? act('близкий отклонил перевод', () => op('POST', '/trusted', { decision: 'decline' })) : false),
+      done: () => ['declined', 'cancelled'].includes(t()?.status),
     },
     auto: 8,
     expect: () => ['declined', 'cancelled'].includes(t()?.status), within: 16, waitText: 'Отказ не дошёл',
@@ -208,7 +231,12 @@ const SCENES = {
   },
   9: {
     cues: [{ at: 0, layer: 'frame', frame: '/stage/bank.html?embed=1&tab=shadow' }],
-    enter: () => { if (p()) act('теневой прогон: тот же перевод без вмешательства', () => op('POST', '/shadow-run')); },
+    enter: async () => {
+      if (!p() || shadowDone || state.shadow?.decisions > 0) return;   // повторный вход в сцену не создаёт новый перевод
+      shadowDone = true;
+      save();
+      if (!(await act('теневой прогон: тот же перевод без вмешательства', () => op('POST', '/shadow-run')))) { shadowDone = false; save(); }
+    },
     expect: () => !!p(), within: 2, waitText: 'Сессии на экране нет — теневой прогон не запущен',
   },
   10: {
@@ -239,6 +267,7 @@ function projectorState() {
 const broadcast = () => channel.postMessage({ type: 'show', state: projectorState() });
 channel.addEventListener('message', ({ data }) => {
   if (data?.type === 'projector-hello') { projectorSeen = Date.now(); channel.postMessage({ type: 'resync' }); broadcast(); }
+  if (data?.type === 'projector-ping') projectorSeen = Date.now();
 });
 
 // ---------------------------------------------------------------------------------------------- ход показа
@@ -256,22 +285,37 @@ function enter(n) {
     try { SCENES[n].enter?.(); } catch (e) { log(`сцена ${n}: ${e.message}`, true); }
     if (LIVE(n) && state?.view !== 'scene' && (SCENES[n].cues[0].layer || 'deck') === 'stage') act('проектор: вид «Сцена»', () => op('POST', '/settings', { view: 'scene' }));
   }
-  if (n === 13) finish();
+  if (n === 13 && !fired.finished) { fired.finished = true; finish(); }
+  save();
   render();
   broadcast();
 }
+/** Двойное нажатие и дребезг: следующая смена сцены — не раньше чем через 0,45 с после предыдущей. */
+function movable() {
+  if (Date.now() - movedAt < 450) return false;
+  movedAt = Date.now();
+  return true;
+}
 function next() {
-  if (!state) return;
+  if (!state || !movable()) return;
   if (cur < 13) enter(cur + 1);
 }
 function prev() {
-  if (cur > 1) enter(cur - 1);
+  if (cur > 1 && movable()) enter(cur - 1);
 }
-function runAction() {
+async function runAction() {
   const a = SCENES[cur]?.action;
-  if (!a || fired.action) return;
+  if (!a || fired.action || Date.now() < actionRetryAt) return;
+  const scene = cur;
   fired.action = true;
-  a.run();
+  render();
+  const ok = await a.run();
+  if (ok === false && cur === scene && !(a.done && a.done())) {
+    // не получилось (доброволец ещё не вошёл, запроса близкому ещё нет) — кнопка снова доступна, авто-действие повторит
+    fired.action = false;
+    actionRetryAt = Date.now() + 1500;
+  }
+  save();
   render();
 }
 function toggleBackup() {
@@ -282,7 +326,8 @@ function toggleBackup() {
   broadcast();
 }
 function restart() {
-  startedAt = null; sceneAt = null; cur = 0; cue = 0; backup = false; fired = {};
+  startedAt = null; sceneAt = null; cur = 0; cue = 0; backup = false; fired = {}; shadowDone = false;
+  try { sessionStorage.removeItem(STORE); } catch { /* хранилище недоступно */ }
   for (const k of Object.keys(times)) delete times[k];
   $('report').hidden = true;
   render();
@@ -297,7 +342,7 @@ async function finish() {
              start: Math.round(v.start * 10) / 10, plan_start: s.start };
   });
   const detail = { at: new Date().toISOString(), mode: rehearsal ? 'репетиция' : 'показ', total: Math.round(total * 10) / 10,
-                   limit: speech.limit, scenes: rows };
+                   limit: speech.limit, scenes: rows, note: navigator.webdriver ? 'вёл робот (scripts/full_show.sh)' : '' };
   $('report').hidden = false;
   $('report').innerHTML = `<strong>${rehearsal ? 'Репетиция' : 'Показ'} окончен: ${clock(total)} из ${clock(speech.limit)}</strong>`
     + '<table><tr><th>№</th><th>Сцена</th><th>план, с</th><th>факт, с</th><th>начало</th></tr>'
@@ -374,8 +419,9 @@ function renderFlags() {
 
 function tick() {
   const now = Date.now();
-  $('proj').textContent = now - projectorSeen < 4000 || projectorSeen ? 'окно проектора открыто' : 'окно проектора не открыто';
-  $('proj').className = `pill ${projectorSeen ? 'ok' : 'bad'}`;
+  const projOn = now - projectorSeen < 5000;
+  $('proj').textContent = projOn ? 'окно проектора открыто' : 'окно проектора не открыто';
+  $('proj').className = `pill ${projOn ? 'ok' : 'bad'}`;
   if (startedAt == null || cur < 1) { $('t-scene').textContent = '0:00'; $('t-total').textContent = clock(0); return; }
   const total = (now - startedAt) / 1000;
   $('t-total').textContent = clock(total);
@@ -408,8 +454,14 @@ async function loadFlags() {
   flags = Object.fromEntries(d.flags.map((f) => [f.key, f]));
   renderFlags();
 }
+let preparing = false;
 async function prepare() {
+  if (preparing) return;
   if (cur >= 1 && cur <= 12 && !confirm('Показ уже идёт. Подготовить заново?')) return;
+  preparing = true;
+  try { await prepareNow(); } finally { preparing = false; }
+}
+async function prepareNow() {
   for (const k of SHOW_FLAGS) if (!flags[k]?.enabled) await act(`флаг «${flags[k]?.title || k}» включён`, () => api(key, 'POST', '/api/stage/flags', { key: k, enabled: true }));
   await act('язык Гульнары — казахский', () => op('POST', '/settings', { lang: 'kz', view: 'scene' }));
   await act('демо сброшено: зал начинает с чистого листа', () => op('POST', '/reset'));
@@ -431,6 +483,7 @@ $('list').onclick = (e) => { const li = e.target.closest('[data-n]'); if (li && 
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault();   // клавиши ведут показ, а не кнопку в фокусе
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.repeat) { if (['Space', 'Enter', 'ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp'].includes(e.code)) e.preventDefault(); return; }   // удержанная клавиша сцены не листает
   if (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'PageDown') { e.preventDefault(); next(); }
   else if (e.code === 'ArrowLeft' || e.code === 'PageUp') { e.preventDefault(); prev(); }
   else if (e.code === 'Enter') { e.preventDefault(); runAction(); }
@@ -448,6 +501,8 @@ if (!key) {
   }, (e) => log(e.message, true));
   await loadFlags().catch((e) => log(`флаги: ${e.message}`, true));
   setInterval(() => loadFlags().catch(() => undefined), 15000);
+  restore();
+  if (cur >= 1) log(`окно ведущего перезагружено — показ продолжается со сцены ${Math.min(cur, 12)}`);
   render();
   setInterval(tick, 250);
   setInterval(broadcast, 1000);
