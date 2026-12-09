@@ -39,6 +39,8 @@ class DemoSession(models.Model):
     device_native = models.BooleanField(default=False)
     device_call = models.BooleanField(default=False)
     device_call_at = models.DateTimeField(null=True, blank=True)
+    # Когда закончился последний звонок (кнопка пульта или сам телефон) — для правила «трубку положили»
+    call_ended_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

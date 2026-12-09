@@ -18,12 +18,14 @@ from django.utils import timezone
 
 from assistant.reasons import humanize as humanize_reasons
 from bank.models import Account, Client, Transfer
+from flags import services as flags
 from ledgerclient import service as ledger
 from ledgerclient.models import KnownFlag
 from risk import services as risk
 from trusted.contacts import active_contact
 from trusted.models import TrustedRequest
 
+from . import rules
 from .schemes import SCHEMES, scheme_info
 
 
@@ -87,6 +89,8 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
     ledger_info = ledger.lookup_flags(client.bank_id, recipient)
     flagged = bool(ledger_info["flags"])
     result, feats = risk.score_transfer(client, sender, recipient, amount, signals, now, flagged)
+    if flags.enabled("recent_call") and rules.apply_recent_call(result, feats, signals):
+        result.level = risk.level_for(result.score)   # правило «трубку положили» могло поднять риск
 
     scheme = result.scheme
     if flagged:
@@ -356,8 +360,10 @@ def present_transfer(transfer: Transfer, lang: str, ledger_info: dict | None = N
             "level": transfer.risk_level,
             "sender_score": transfer.features.get("_sender_score"),
             "recipient_score": transfer.features.get("_recipient_score"),
+            # rule: причину дало явное правило, а не модель (ключ есть только у таких причин)
             "reasons": [{"code": r["code"], "text": r[lang], "ru": r["ru"], "kz": r["kz"],
-                         "source": r.get("source", "template")} for r in transfer.reasons],
+                         "source": r.get("source", "template"), **({"rule": True} if r.get("rule") else {})}
+                        for r in transfer.reasons],
             "scheme": scheme_info(transfer.scheme, lang) if transfer.risk_level != "low" else None,
         },
         "action": ACTION_BY_LEVEL.get(transfer.risk_level, "allow"),

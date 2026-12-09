@@ -186,7 +186,9 @@ function render() {
 
   $('call').disabled = !p;
   $('call').classList.toggle('on', !!p?.on_call);
-  $('call').textContent = p?.on_call ? '📞 Идёт звонок — выключить' : '📞 Включить «идёт звонок»';
+  const hung = !!(state.flags?.recent_call && p?.call_ended_at && !p.on_call && !p.device?.on_call);
+  $('call').textContent = p?.on_call ? (state.flags?.recent_call ? '📞 Идёт звонок — «положить трубку»' : '📞 Идёт звонок — выключить')
+    : '📞 Включить «идёт звонок»';
   const pending = t?.trusted_request?.status === 'pending';
   $('decline').disabled = !pending;
   $('approve').disabled = !pending;
@@ -198,7 +200,10 @@ function render() {
   $('reset').disabled = state.sessions.length === 0;
   $('hint').textContent = !p ? 'Ждём, пока доброволец войдёт по QR-коду с экрана сцены.'
     : p.device?.native && !p.device.on_call && !t ? 'Телефон с приложением: пусть «мошенник» позвонит на него — экран сцены покажет звонок сам.'
-    : !p.on_call && !p.device?.on_call ? 'Включите «идёт звонок» до того, как доброволец нажмёт «Продолжить».'
+    : hung && !t ? '«Трубку положили». Теперь доброволец делает перевод — Sabyr учтёт недавний звонок.'
+    : !p.on_call && !p.device?.on_call && !hung ? (state.flags?.recent_call
+      ? 'Включите «идёт звонок», затем выключите («трубку положили») — и доброволец делает перевод.'
+      : 'Включите «идёт звонок» до того, как доброволец нажмёт «Продолжить».')
       : !t ? 'Доброволец заполняет перевод.'
         : pending ? 'Запрос доверенному лицу ждёт ответа — отклоните здесь или с телефона ведущего.'
           : act2 ? 'Второй акт на экране сцены. Дальше — «Сбросить демо».'

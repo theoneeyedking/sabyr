@@ -4,6 +4,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from bank.models import Transfer
+from flags import services as flags
 from sabyr.api import lang_of
 from stage import services as stage_services
 
@@ -28,6 +29,8 @@ def check(request):
     s = CheckRequestSerializer(data=request.data)
     s.is_valid(raise_exception=True)
     signals = dict(s.validated_data.get("signals") or {})
+    if not flags.enabled("recent_call"):
+        signals.pop("recent_call_seconds", None)   # без флага сигнал не учитывается и не хранится
     signals = stage_services.apply_session_signals(request.user, signals)   # «звонок» с пульта живого демо
     with stage_services.llm_policy(request.user):   # живое демо: LLM — только сессии на экране сцены
         transfer, ledger_info = services.check_transfer(

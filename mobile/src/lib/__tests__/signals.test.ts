@@ -45,3 +45,14 @@ describe('sessionSeconds', () => {
     expect(sessionSeconds(5000, 1000)).toBe(0);
   });
 });
+
+describe('недавний звонок (флаг recent_call)', () => {
+  it('без значения поле не отправляется — запрос как на стенде без флага', () => {
+    expect(mergeSignals({ callActive: false, screenShared: false }, off, 5)).not.toHaveProperty('recent_call_seconds');
+  });
+
+  it('секунды с конца звонка округляются и не бывают отрицательными', () => {
+    expect(mergeSignals({ callActive: false, screenShared: false }, off, 5, 61.4).recent_call_seconds).toBe(61);
+    expect(mergeSignals({ callActive: false, screenShared: false }, off, 5, -3).recent_call_seconds).toBe(0);
+  });
+});
