@@ -127,6 +127,10 @@ export function createApi(cfg: ApiConfig) {
     stageRecipientLogin: (code: string, key: string) =>
       request<{ token: string; client: Client; session_id: number }>(
         cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/recipient-login`, undefined, { 'X-Stage-Key': key }),
+    /** «Сейф» (флаг safe): сумма, которую нельзя перевести без паузы 24 часа и доверенного лица. */
+    safe: () => request<SafeState>(cfg, 'GET', '/api/safe'),
+    safeSet: (amount: number) => request<SafeState>(cfg, 'PUT', '/api/safe', { amount: String(amount) }),
+    safeCancel: () => request<SafeState>(cfg, 'DELETE', '/api/safe'),
     /** Ссылки на озвучку реплик помощника (флаг assistant_voice); `available: false` — сервиса речи нет. */
     voiceLinks: (transferId: string) =>
       request<{ available: boolean; items: { n: number; url: string }[] }>(
@@ -146,6 +150,15 @@ export function createApi(cfg: ApiConfig) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** «Сейф»: действующая сумма и отложенное уменьшение (вступает в силу через сутки). */
+export type SafeState = {
+  amount: string | null;
+  pending: { amount: string; effective_at: string } | null;
+  balance: string | null;
+  pause_hours: number;
+  change_hours: number;
+};
 
 /** Сообщение «Меня обманули»: когда отправлено и ссылка на черновик заявления (живёт 15 минут). */
 export type ScamReport = { transfer_id: string; reported_at: string; statement_url: string };

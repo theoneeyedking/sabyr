@@ -1,4 +1,6 @@
 """API новых функций. Каждая ручка отвечает 404 `feature_off`, пока её флаг выключен."""
+from decimal import Decimal, InvalidOperation
+
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from django.http import HttpResponse
@@ -11,7 +13,7 @@ from intervention.services import InterventionError
 
 from sabyr.api import lang_of
 
-from . import callcenter, next_steps, recipient_guard, report_scam, scenario, voice
+from . import callcenter, next_steps, recipient_guard, report_scam, safe, scenario, voice
 
 TAG = ["features"]
 
@@ -139,3 +141,27 @@ def voice_clip(request, token):
     response["Cache-Control"] = "private, max-age=1800"
     response["Accept-Ranges"] = "none"
     return response
+
+
+@extend_schema(methods=["GET"], summary="Мой «Сейф» (флаг safe)", tags=TAG,
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@extend_schema(methods=["PUT"], summary="Задать сумму «Сейфа» (флаг safe)", tags=TAG, request=OpenApiTypes.OBJECT,
+               description="`{amount}` — сумма, которую нельзя перевести без паузы 24 часа и доверенного лица. "
+                           "Увеличение действует сразу, уменьшение и обнуление — через 24 часа (`pending`).",
+               responses={200: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@extend_schema(methods=["DELETE"], summary="Отменить отложенное уменьшение «Сейфа» (флаг safe)", tags=TAG,
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET", "PUT", "DELETE"])
+def safe_view(request):
+    require("safe")
+    if request.method == "PUT":
+        try:
+            amount = Decimal(str(request.data.get("amount")))
+        except (InvalidOperation, TypeError, ValueError):
+            raise InterventionError("bad_amount", "Сумма сейфа — целое число тенге, не меньше нуля", status=400)
+        if not amount.is_finite():
+            raise InterventionError("bad_amount", "Сумма сейфа — целое число тенге, не меньше нуля", status=400)
+        return Response(safe.set_amount(request.user, amount))
+    if request.method == "DELETE":
+        return Response(safe.cancel_change(request.user))
+    return Response(safe.view(request.user))

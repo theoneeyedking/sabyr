@@ -91,6 +91,14 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
     result, feats = risk.score_transfer(client, sender, recipient, amount, signals, now, flagged)
     if flags.enabled("recent_call") and rules.apply_recent_call(result, feats, signals):
         result.level = risk.level_for(result.score)   # правило «трубку положили» могло поднять риск
+    safe_hit = False
+    if flags.enabled("safe"):
+        from features import safe   # features читает модели перевода — импорт здесь, без цикла
+
+        # «Сейф»: клиент сам запретил трогать эту сумму без паузы 24 часа и доверенного лица
+        safe_hit = safe.apply(result, client, sender, amount)
+        if safe_hit:
+            result.level = risk.level_for(result.score)
     shadow_decision = None
     if flags.enabled("shadow_mode"):
         from features import shadow   # features читает модели перевода — импорт здесь, без цикла
@@ -117,7 +125,8 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
             features={k: (None if v != v else v) for k, v in feats.items()} | {
                 "_sender_score": result.sender_score, "_recipient_score": result.recipient_score,
                 "_model_score": result.model_score, "_rules": result.rules},
-            cooldown_until=now + timedelta(minutes=settings.SABYR["COOLDOWN_MINUTES"]) if result.level == "high" else None,
+            cooldown_until=(safe.pause_until(now) if safe_hit and result.level == "high"
+                            else now + timedelta(minutes=settings.SABYR["COOLDOWN_MINUTES"]) if result.level == "high" else None),
         )
         if result.level == "high":
             contact = active_contact(client)

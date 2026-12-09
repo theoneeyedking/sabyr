@@ -51,3 +51,13 @@ class SpeechClip(models.Model):
     mime = models.CharField(max_length=32)
     audio = models.BinaryField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Safe(models.Model):
+    """E7. «Сейф»: сумма, которую клиент запретил переводить без паузы 24 часа и доверенного лица."""
+    client = models.OneToOneField("bank.Client", on_delete=models.CASCADE, related_name="safe")
+    amount = models.DecimalField(max_digits=16, decimal_places=2)
+    # отложенное уменьшение (0 — убрать сейф): вступает в силу в pending_at
+    pending_amount = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    pending_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)

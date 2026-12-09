@@ -10,6 +10,7 @@ export type RootStackParamList = {
   Sabyr: { transfer: TransferState };
   Trusted: undefined;
   History: undefined;
+  Safe: undefined;
   DemoMenu: undefined;
 };
 

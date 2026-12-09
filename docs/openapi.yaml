@@ -387,6 +387,97 @@ paths:
               schema:
                 $ref: '#/components/schemas/Passport'
           description: ''
+  /api/safe:
+    get:
+      operationId: safe_retrieve
+      summary: Мой «Сейф» (флаг safe)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: safe_update
+      description: '`{amount}` — сумма, которую нельзя перевести без паузы 24 часа
+        и доверенного лица. Увеличение действует сразу, уменьшение и обнуление — через
+        24 часа (`pending`).'
+      summary: Задать сумму «Сейфа» (флаг safe)
+      tags:
+      - features
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    delete:
+      operationId: safe_destroy
+      summary: Отменить отложенное уменьшение «Сейфа» (флаг safe)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/scam-reports:
     get:
       operationId: scam_reports_retrieve

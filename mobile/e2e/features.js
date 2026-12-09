@@ -364,6 +364,44 @@ const FEATURES = {
       await shot('after');
     },
   },
+  // E7. «Сейф»: клиент задаёт сумму; перевод знакомому, который затронул бы сейф, уходит на паузу на 24 часа
+  safe: {
+    title: 'E7 «Сейф»', flags: ['safe'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      await page.click(tid('tile-safe'));
+      await page.waitForSelector(tid('safe-amount'), { timeout: 30000 });
+      await shot('before');
+      const balance = Math.round(Number((await (await page.request.get(`${BASE}/api/me`, {
+        headers: { Authorization: `Token ${await page.evaluate(() => localStorage.getItem('sabyr.token'))}` },
+      })).json()).account.balance));
+      await page.fill(tid('safe-amount'), String(balance - 10000));
+      await page.click(tid('safe-save'));
+      await page.waitForFunction((sel) => /\d/.test(document.querySelector(sel)?.textContent || ''), tid('safe-current'), { timeout: 30000 });
+      await shot('set');
+      // уменьшение — только через сутки
+      await page.fill(tid('safe-amount'), '1000');
+      await page.click(tid('safe-save'));
+      await page.waitForSelector(tid('safe-pending'), { timeout: 30000 });
+      await page.click(tid('safe-cancel-change'));
+      await page.waitForSelector(tid('safe-pending'), { state: 'detached', timeout: 30000 });
+      await page.click(tid('back'));
+      // 14 000 ₸ знакомому получателю: без сейфа проходит сразу, с сейфом — пауза на сутки
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('recent-recipient'), { timeout: 30000 });
+      await page.locator(tid('recent-recipient')).first().click();
+      await page.fill(tid('input-amount'), '14000');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+      const first = (await reasonTexts(page))[0] || '';
+      must(/сейф/i.test(first), `первая причина не про сейф: «${first}»`);
+      const timer = (await page.textContent(tid('cooldown-timer'))).trim();
+      must(/^23:\d\d:\d\d$/.test(timer), `пауза не сутки: ${timer}`);
+      note(`пауза ${timer}; ${first.slice(0, 80)}`);
+      await page.locator(tid('cooldown-timer')).scrollIntoViewIfNeeded();
+      await shot('after');
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

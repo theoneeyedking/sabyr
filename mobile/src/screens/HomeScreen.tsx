@@ -175,6 +175,15 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
             icon="users" title={t('home.trusted')} hint={pending > 0 ? t('home.trustedPending') : client.trusted_contact ? t('home.trustedHint') : t('home.trustedNone')}
             badge={pending} testID="tile-trusted" onPress={() => navigation.navigate('Trusted')}
           />
+          {flags.safe ? (
+            <>
+              <Divider />
+              <Tile
+                icon="lock" title={t('home.safe')} hint={t('home.safeHint')} testID="tile-safe"
+                onPress={() => navigation.navigate('Safe')}
+              />
+            </>
+          ) : null}
         </View>
       </Reveal>
 
