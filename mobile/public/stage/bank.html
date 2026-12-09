@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — кабинет банка</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="stage.css">
+<style>
+/* Кабинет банка: то, что во время показа видит антифрод-служба. Рассчитан на проектор 16:9 — размеры в vh/vw. */
+body.bank { background: var(--primary-deep); color: #fff; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+body.bank.embed header { display: none; }
+.bank header { display: flex; align-items: center; justify-content: space-between; padding: 2.2vh 3vw 0; }
+.counters { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 1.6vw; padding: 2.2vh 3vw 0; }
+.counter { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); border-radius: 2.4vh; padding: 1.4vh 1.6vw 1.5vh; }
+.counter small { display: block; font-size: 1.9vh; text-transform: uppercase; letter-spacing: .12em; color: rgba(255,255,255,.55); font-weight: 600; }
+.counter b { display: block; font-size: 6.8vh; line-height: 1.05; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.counter span { font-size: 1.9vh; color: rgba(255,255,255,.6); }
+.counter.stopped b { color: var(--high); }
+.counter.saved { background: rgba(79,214,187,.1); border-color: rgba(79,214,187,.45); }
+.counter.saved b { color: var(--accent-glow); }
+.counter.bump b { animation: bump .5s ease-out; }
+@keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.07); } 100% { transform: scale(1); } }
+
+.bank-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 2.05fr 1fr; gap: 1.6vw; padding: 2vh 3vw 2.6vh; }
+.bank-grid .panel { padding: 2.2vh 1.4vw; gap: 1.4vh; }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1vw; }
+.panel-head .muted { font-size: 1.8vh; }
+.feed { display: flex; flex-direction: column; gap: 1.1vh; overflow: hidden; min-height: 0; flex: 1;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 7vh), transparent); mask-image: linear-gradient(#000 calc(100% - 7vh), transparent); }
+.empty { margin: auto; text-align: center; font-size: 2.6vh; line-height: 1.45; color: rgba(255,255,255,.55); max-width: 34em; }
+.empty b { display: block; font-size: 3.4vh; color: rgba(255,255,255,.85); margin-bottom: 1vh; font-weight: 600; }
+
+.row-t { display: grid; grid-template-columns: 11.5vw 1fr 14vw; gap: 1.2vw; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+  border-left: .5vh solid var(--medium); border-radius: 1.8vh; padding: 1.2vh 1vw; animation: pop .45s ease-out; flex-shrink: 0; }
+.row-t.high { border-left-color: var(--high); }
+.row-t.low { border-left-color: var(--low); }
+.row-t.fresh { box-shadow: 0 0 0 .3vh rgba(79,214,187,.35); }
+.t-when { font-size: 1.8vh; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; display: flex; gap: .6em; align-items: center; flex-wrap: wrap; }
+.t-amount { font-size: 3.1vh; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; margin-top: .5vh; white-space: nowrap; }
+.t-who { font-size: 1.9vh; color: rgba(255,255,255,.75); margin-top: .3vh; }
+.t-risk { display: inline-flex; align-items: baseline; gap: .5em; margin-top: .8vh; font-size: 1.9vh; color: rgba(255,255,255,.75); }
+.t-risk b { font-size: 3.2vh; font-weight: 800; line-height: 1; }
+.t-scheme { font-size: 1.95vh; font-weight: 600; color: #FFC9AE; margin-bottom: .5vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: .35vh; }
+.t-reasons li { font-size: 1.8vh; line-height: 1.28; color: rgba(255,255,255,.85); padding-left: 1em; position: relative;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.t-reasons li::before { content: ""; position: absolute; left: 0; top: .55em; width: .4em; height: .4em; border-radius: 50%; background: var(--high); }
+.t-reply { margin-top: .7vh; font-size: 1.8vh; line-height: 1.28; color: rgba(255,255,255,.9); background: rgba(255,255,255,.07); border-radius: 1.2vh; padding: .6vh .8vw;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.t-reply small { color: rgba(255,255,255,.5); font-size: 1.45vh; text-transform: uppercase; letter-spacing: .08em; margin-right: .6em; }
+.t-side { display: grid; gap: .8vh; align-content: start; justify-items: start; }
+.tag { display: inline-flex; align-items: center; padding: .35em .8em; border-radius: 999px; font-size: 1.8vh; font-weight: 600; background: rgba(255,255,255,.1); white-space: nowrap; }
+.tag.stop { background: rgba(221,107,56,.24); color: #FFB48F; }
+.tag.wait { background: rgba(226,165,43,.2); color: #F4CE7B; }
+.tag.pass { background: rgba(31,168,143,.22); color: #8FE3D0; }
+.tag.act { background: rgba(79,214,187,.16); color: var(--accent-glow); }
+.tag.onair { background: #fff; color: var(--primary-deep); }
+.t-trusted { font-size: 1.85vh; line-height: 1.3; color: rgba(255,255,255,.8); }
+.t-trusted b { color: #fff; }
+.t-proof { font-size: 1.6vh; color: var(--accent-glow); text-decoration: none; font-family: ui-monospace, monospace; }
+.t-proof:hover { text-decoration: underline; }
+
+.accounts { display: flex; flex-direction: column; gap: 1.3vh; overflow: hidden; min-height: 0; flex: 1; }
+.acc { background: rgba(221,107,56,.12); border: 1px solid rgba(221,107,56,.35); border-radius: 1.8vh; padding: 1.5vh 1vw; animation: pop .45s ease-out; flex-shrink: 0; }
+.acc-num { font-size: 2.5vh; font-weight: 800; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+.acc-hash { font-size: 1.5vh; color: rgba(255,255,255,.5); font-family: ui-monospace, monospace; margin-top: .2vh; }
+.acc-marks { list-style: none; margin: 1vh 0 0; padding: 0; display: grid; gap: .7vh; }
+.acc-marks li { display: grid; grid-template-columns: auto 1fr; gap: .8vw; font-size: 1.85vh; line-height: 1.3; align-items: baseline; }
+.acc-marks b { font-weight: 800; white-space: nowrap; }
+.acc-marks .a { color: #FFC9AE; }
+.acc-marks .b { color: var(--accent-glow); }
+.acc-marks span { color: rgba(255,255,255,.8); }
+.acc-marks code { font-size: 1.45vh; color: rgba(255,255,255,.5); font-family: ui-monospace, monospace; }
+.foot { padding: 0 3vw 1.6vh; font-size: 1.6vh; color: rgba(255,255,255,.4); display: flex; justify-content: space-between; gap: 2vw; }
+@media (max-width: 900px) {   /* ноутбук ведущего или телефон: всё в одну колонку, можно прокручивать */
+  body.bank { height: auto; min-height: 100vh; overflow: auto; }
+  .counters, .bank-grid { grid-template-columns: 1fr; }
+  .row-t { grid-template-columns: 1fr; }
+  .feed, .accounts { overflow: visible; }
+}
+</style>
+</head>
+<body class="bank">
+<header>
+  <div class="brand">Sabyr <small>кабинет банка · антифрод</small></div>
+  <div class="live-label"><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
+</header>
+
+<section class="counters">
+  <div class="counter" id="c-checked"><small>Проверено переводов</small><b id="n-checked">0</b><span id="s-checked">—</span></div>
+  <div class="counter stopped" id="c-stopped"><small>Остановлено</small><b id="n-stopped">0</b><span id="s-stopped">—</span></div>
+  <div class="counter saved" id="c-saved"><small>Сохранено клиентам</small><b id="n-saved">0 ₸</b><span id="s-saved">сумма остановленных переводов</span></div>
+</section>
+
+<section class="bank-grid">
+  <div class="panel">
+    <div class="panel-head"><h2>Лента: переводы, которые Sabyr поставил на паузу</h2><span class="muted" id="feed-note"></span></div>
+    <div class="feed" id="feed"></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Помеченные счета</h2><span class="muted" id="acc-note"></span></div>
+    <div class="accounts" id="accounts"></div>
+  </div>
+</section>
+<div class="foot"><span>Только события этого стенда: каждая строка — настоящий перевод демо-сессии. Счётчики обнуляются кнопкой «Сбросить демо».</span><span id="updated"></span></div>
+
+<script type="module">
+import { API, LEVEL_LABEL, api, esc, money, stageKey, subscribe } from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+const key = stageKey();
+if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
+
+const STATUS = {
+  cooldown: ['wait', 'На паузе'], warned: ['wait', 'Предупреждён'], cancelled: ['stop', 'Клиент отменил'],
+  declined: ['stop', 'Остановлен близким'], confirmed: ['pass', 'Клиент всё же перевёл'], allowed: ['pass', 'Риск низкий — прошёл'],
+};
+const TRUSTED = { pending: 'ждём ответа', approved: 'разрешил', declined: 'отклонил', expired: 'не ответил — перевод отменён' };
+const LEVEL_COLOR = { low: 'var(--low)', medium: 'var(--medium)', high: 'var(--high)' };
+const time = (iso) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+let code = null;
+let data = null;
+let known = new Set();        // переводы, которые уже были в ленте: новые подсвечиваются
+let first = true;
+let pending = null;
+let shown = { checked: 0, stopped: 0, saved: 0 };
+
+async function load() {
+  if (!code) return;
+  try {
+    data = await api(key, 'GET', `/api/stage/${code}/bank`);
+    render();
+    $('updated').textContent = `обновлено ${time(new Date().toISOString())}`;
+  } catch (e) { $('liveText').textContent = e.message; }
+}
+// события приходят по WebSocket пачками (перевод, реестр, помощник) — одна загрузка на пачку
+function schedule() { clearTimeout(pending); pending = setTimeout(load, 150); }
+
+if (!key) {
+  $('liveText').textContent = 'нет ключа ведущего — откройте кабинет с пульта';
+} else {
+  subscribe(key, (st) => { code = st.code; schedule(); }, (live) => {
+    $('live').classList.toggle('on', live);
+    $('liveText').textContent = live ? 'события в реальном времени' : 'переподключаемся…';
+  }, (e) => { $('liveText').textContent = e.message; });
+  setInterval(load, 5000);    // подстраховка, если WebSocket недоступен
+}
+
+/** Число «набегает» до нового значения — зал видит, как счётчик растёт. */
+function countTo(el, box, from, to, fmt) {
+  if (from === to) { el.textContent = fmt(to); return; }
+  box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump');
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / 700);
+    el.textContent = fmt(Math.round(from + (to - from) * (1 - (1 - k) ** 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function row(r) {
+  const [cls, label] = STATUS[r.status] || ['', r.status];
+  const fresh = !first && !known.has(r.id);
+  const tr = r.trusted;
+  const proof = r.proof ? `<a class="t-proof" target="_blank" rel="noopener" href="${API}/stage/proof.html?h=${r.proof}">квитанция из реестра ${esc(r.proof.slice(0, 10))}… ↗</a>` : '';
+  return `<article class="row-t ${esc(r.risk.level)}${fresh ? ' fresh' : ''}">
+    <div>
+      <div class="t-when">${time(r.at)}${r.act === 2 ? '<span class="tag act">Акт 2</span>' : ''}${r.on_screen && r.act === 1 ? '<span class="tag onair">на экране</span>' : ''}</div>
+      <div class="t-amount">${money(r.amount)}</div>
+      <div class="t-who">${esc(r.client)} · ${esc(r.bank)}</div>
+      <div class="t-risk"><b style="color:${LEVEL_COLOR[r.risk.level] || '#fff'}">${r.risk.score}</b>риск ${esc((LEVEL_LABEL[r.risk.level] || '').toLowerCase())}</div>
+    </div>
+    <div>
+      <div class="t-scheme">Похоже на схему: ${esc(r.scheme)}</div>
+      <ul class="t-reasons">${r.reasons.map((x) => `<li>${esc(x.text)}${x.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')}</ul>
+      ${r.client_reply ? `<div class="t-reply"><small>Клиент ответил помощнику${r.client_replies > 1 ? ` · реплик: ${r.client_replies}` : ''}</small>«${esc(r.client_reply)}»</div>`
+        : r.assistant_turns ? '<div class="t-reply"><small>Помощник</small>Задал вопрос — клиент пока не ответил</div>' : ''}
+    </div>
+    <div class="t-side">
+      <span class="tag ${cls}">${esc(label)}</span>
+      ${tr ? `<div class="t-trusted">Доверенное лицо<br><b>${esc(tr.name)}</b> — ${esc(TRUSTED[tr.status] || tr.status)}${tr.at ? ` в ${time(tr.at)}` : ''}</div>` : '<div class="t-trusted">Доверенное лицо не привязано</div>'}
+      ${proof}
+    </div>
+  </article>`;
+}
+
+function account(a) {
+  const marks = a.marks.map((m) => `<li><b class="a">${esc(m.bank)}</b><span>пометил: ${esc(m.reason)} · ${m.status === 'done' ? `в блоке с ${time(m.at)}` : m.status === 'failed' ? 'ошибка записи' : 'записывается в реестр…'}`
+    + `${m.tx_id ? `<br><code>tx ${esc(m.tx_id.slice(0, 18))}…</code>` : ''}</span></li>`).join('');
+  const seen = a.seen_by.map((s) => `<li><b class="b">${esc(s.bank)}</b><span>увидел отметку в ${time(s.at)}: перевод ${money(s.amount)} остановлен на паузу, риск ${s.risk}</span></li>`).join('');
+  return `<article class="acc">
+    <div class="acc-num">${esc(a.account)}</div>
+    <div class="acc-hash">в реестре — только хэш ${esc(a.hash.slice(0, 16))}…</div>
+    <ul class="acc-marks">${marks}${seen || '<li><b class="b">Другие банки</b><span>увидят отметку при первой же проверке перевода на этот счёт</span></li>'}</ul>
+  </article>`;
+}
+
+function render() {
+  const c = data.counters;
+  const saved = Math.round(Number(c.saved));
+  countTo($('n-checked'), $('c-checked'), shown.checked, c.checked, String);
+  countTo($('n-stopped'), $('c-stopped'), shown.stopped, c.stopped, String);
+  countTo($('n-saved'), $('c-saved'), shown.saved, saved, (v) => money(v));
+  shown = { checked: c.checked, stopped: c.stopped, saved };
+  $('s-checked').textContent = c.sessions ? `телефонов в демо: ${c.sessions}${c.passed ? ` · прошли без паузы: ${c.passed}` : ''}` : 'ждём первого входа по QR';
+  $('s-stopped').textContent = c.paused ? `ещё на паузе: ${c.paused}` : c.stopped ? 'клиентом или его близким' : '—';
+
+  $('feed').innerHTML = data.feed.length ? data.feed.map(row).join('')
+    : '<div class="empty"><b>Пока тихо</b>Лента заполнится, как только кто-нибудь из зала начнёт перевод. Здесь нет заготовленных строк — только то, что происходит на стенде сейчас.</div>';
+  $('feed-note').textContent = data.feed_total > data.feed.length ? `последние ${data.feed.length} из ${data.feed_total}` : data.feed_total ? `всего: ${data.feed_total}` : '';
+  $('accounts').innerHTML = data.accounts.length ? data.accounts.map(account).join('')
+    : '<div class="empty" style="font-size:2.1vh">Счёт попадает сюда, когда доверенное лицо отклоняет перевод или клиент сообщает о мошенничестве. Отметку видят все банки консорциума.</div>';
+  $('acc-note').textContent = data.accounts.length ? `счетов: ${data.accounts.length}` : '';
+  known = new Set(data.feed.map((r) => r.id));
+  first = false;
+}
+</script>
+</body>
+</html>

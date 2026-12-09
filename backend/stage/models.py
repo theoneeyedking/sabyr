@@ -20,6 +20,10 @@ class Stage(models.Model):
     # Адрес стенда для телефонов (его кодирует QR). Задаётся на ходу — например, `make stage-up` записывает сюда
     # адрес туннеля; пусто — STAGE_PUBLIC_URL из окружения, а без него — адрес, по которому открыт экран сцены
     public_url = models.CharField(max_length=200, blank=True, default="")
+    # Что на проекторе: сцена (QR, телефон добровольца, реестр) или кабинет банка (лента остановленных переводов)
+    view = models.CharField(max_length=8, default="scene")
+    # Тихие звуки экрана сцены (звонок, пауза, «записано в блок») — выключатель на пульте
+    sound = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
 

@@ -12,6 +12,7 @@ urlpatterns = [
     path("stage/health/llm", views.health_llm),
     path("stage/<str:code>", views.state),
     path("stage/<str:code>/settings", views.stage_settings),
+    path("stage/<str:code>/bank", views.bank),
     path("stage/<str:code>/call", views.call),
     path("stage/<str:code>/trusted", views.trusted),
     path("stage/<str:code>/trusted-login", views.trusted_login),

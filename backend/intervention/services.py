@@ -92,7 +92,7 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
     if flagged:
         # другой банк уже указал схему в отметке — доверяем ей больше, чем догадке модели
         known = [f.get("reason") for f in ledger_info["flags"] if f.get("reason") in SCHEMES]
-        if known and ("LEDGER_FLAG_FLOOR" in result.rules or scheme == "unknown"):
+        if known:
             scheme = known[-1]
 
     # Причины человеческим языком: LLM переписывает шаблоны, проверка не даёт выдумать факты.

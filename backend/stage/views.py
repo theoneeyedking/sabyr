@@ -13,6 +13,7 @@ from bank.views import client_json
 from intervention.services import InterventionError
 from sabyr.api import parse
 
+from . import bank as bank_cabinet
 from . import health as health_checks
 from . import proof as proofs
 from . import services
@@ -27,7 +28,10 @@ _Pin = inline_serializer("StagePinRequest", {"session_id": serializers.IntegerFi
 _Settings = inline_serializer("StageSettingsRequest", {
     "lang": serializers.ChoiceField(choices=["kz", "ru"], required=False),
     # Адрес стенда для телефонов: пустая строка — вернуться к STAGE_PUBLIC_URL из окружения
-    "public_url": serializers.URLField(required=False, allow_blank=True, max_length=200)})
+    "public_url": serializers.URLField(required=False, allow_blank=True, max_length=200),
+    # что на проекторе: сцена или кабинет банка; звуки экрана сцены
+    "view": serializers.ChoiceField(choices=["scene", "bank"], required=False),
+    "sound": serializers.BooleanField(required=False)})
 
 
 def _operator_stage(request, code: str | None = None) -> Stage | None:
@@ -103,6 +107,17 @@ def state(request, code):
     return Response(services.stage_state(_operator_stage(request, code)))
 
 
+@extend_schema(summary="Кабинет банка: лента остановленных переводов, помеченные счета, счётчики", tags=TAG, auth=[],
+               description="Только реальные события текущих демо-сессий. После «Сбросить демо» лента и счётчики пусты.",
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def bank(request, code):
+    stage = _operator_stage(request, code)
+    return Response(bank_cabinet.bank_feed(stage, stage.lang))
+
+
 @extend_schema(summary="Настройки сцены: язык новых демо-сессий и адрес стенда для телефонов", tags=TAG, auth=[],
                description="`public_url` — адрес, который кодирует QR (его записывает `make stage-up` после запуска "
                            "туннеля). Экран сцены и пульт получают новый адрес сразу, без перезапуска.",
@@ -117,7 +132,10 @@ def stage_settings(request, code):
         stage.lang = data["lang"]
     if "public_url" in data:
         stage.public_url = data["public_url"].rstrip("/")
-    stage.save(update_fields=["lang", "public_url"])
+    for field in ("view", "sound"):
+        if field in data:
+            setattr(stage, field, data[field])
+    stage.save(update_fields=["lang", "public_url", "view", "sound"])
     services.broadcast_stage(stage.id)
     return Response(services.stage_state(stage))
 

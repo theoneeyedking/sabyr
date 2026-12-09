@@ -313,6 +313,28 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/{code}/bank:
+    get:
+      operationId: stage_bank_retrieve
+      description: Только реальные события текущих демо-сессий. После «Сбросить демо»
+        лента и счётчики пусты.
+      summary: 'Кабинет банка: лента остановленных переводов, помеченные счета, счётчики'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}/call:
     post:
       operationId: stage_call_create
@@ -1295,6 +1317,10 @@ components:
             maxLength: 200
           - type: string
             maxLength: 0
+        view:
+          $ref: '#/components/schemas/ViewEnum'
+        sound:
+          type: boolean
     StageTrustedRequest:
       type: object
       properties:
@@ -1466,6 +1492,14 @@ components:
       required:
       - decision
       - request_id
+    ViewEnum:
+      enum:
+      - scene
+      - bank
+      type: string
+      description: |-
+        * `scene` - scene
+        * `bank` - bank
   securitySchemes:
     tokenAuth:
       type: apiKey

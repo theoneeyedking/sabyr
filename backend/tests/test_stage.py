@@ -11,6 +11,8 @@ from bank.demo import DROP_ACCOUNT
 from bank.models import Account, Client, Transfer
 from ledgerclient import hashing
 from stage.models import DemoSession, Stage
+
+from .conftest import HEX64
 from stage import services
 
 KEY = "test-stage-key"
@@ -662,3 +664,49 @@ def test_public_url_is_set_at_runtime(stage, operator, settings):
     assert operator.post(f"/api/stage/{code}/settings", {"public_url": "не адрес"}, format="json").status_code == 400
     r = operator.post(f"/api/stage/{code}/settings", {"public_url": ""}, format="json")
     assert r.json()["public_url"] == "https://from-env.example"  # пусто — снова адрес из окружения
+
+
+def test_bank_cabinet_shows_only_real_events(stage, operator, ledger):
+    """Кабинет банка: лента, счётчики и помеченные счета — из настоящих событий; сброс демо всё обнуляет."""
+    url = f"/api/stage/{stage.code}/bank"
+    assert APIClient().get(url).status_code == 403                       # только с ключом ведущего
+    empty = operator.get(url).json()
+    assert empty["feed"] == [] and empty["accounts"] == []
+    assert empty["counters"] == {"checked": 0, "stopped": 0, "paused": 0, "passed": 0, "saved": "0", "sessions": 0}
+
+    api, body = join(stage)
+    operator.post(f"/api/stage/{stage.code}/call", {"on_call": True}, format="json")
+    tid = check(api, body["recipient"]).json()["transfer_id"]
+    api.post("/api/assistant/message", {"transfer_id": tid}, format="json")
+    api.post("/api/assistant/message", {"transfer_id": tid, "text": "Да, звонят из банка"}, format="json")
+    paused = operator.get(url).json()
+    assert paused["counters"] | {"saved": 0} == {"checked": 1, "stopped": 0, "paused": 1, "passed": 0, "saved": 0,
+                                                 "sessions": 1}
+    row = paused["feed"][0]
+    assert row["act"] == 1 and row["on_screen"] and row["status"] == "cooldown" and row["bank"] == "Банк А"
+    assert row["client"] == "Гульнара С." and row["risk"]["level"] == "high" and len(row["reasons"]) == 3
+    assert row["client_reply"] == "Да, звонят из банка" and row["trusted"]["status"] == "pending"
+    assert HEX64.match(row["proof"]) and paused["accounts"] == []
+
+    operator.post(f"/api/stage/{stage.code}/trusted", {"decision": "decline"}, format="json")
+    operator.post(f"/api/stage/{stage.code}/second-act")
+    done = operator.get(url).json()
+    assert done["counters"]["checked"] == 2 and done["counters"]["stopped"] == 1
+    assert done["counters"]["saved"] == "1500000.00" and done["counters"]["paused"] == 1    # второй акт — на паузе
+    assert [r["act"] for r in done["feed"]] == [2, 1] and done["feed"][0]["bank"] == "Банк Б"
+    assert done["feed"][1]["trusted"]["status"] == "declined"
+    account = done["accounts"][0]
+    assert "•" in account["account"] and body["recipient"] not in str(done)     # номер счёта — только маской
+    assert [m["bank"] for m in account["marks"]] == ["Банк А"] and account["marks"][0]["status"] == "done"
+    assert [s["bank"] for s in account["seen_by"]] == ["Банк Б"] and account["stopped"] == 1
+
+    operator.post(f"/api/stage/{stage.code}/reset")
+    assert operator.get(url).json() == empty
+
+
+def test_view_and_sound_are_switched_from_console(stage, operator):
+    state = operator.get(f"/api/stage/{stage.code}").json()
+    assert state["view"] == "scene" and state["sound"] is True
+    r = operator.post(f"/api/stage/{stage.code}/settings", {"view": "bank", "sound": False}, format="json")
+    assert r.json()["view"] == "bank" and r.json()["sound"] is False and r.json()["lang"] == "ru"
+    assert operator.post(f"/api/stage/{stage.code}/settings", {"view": "tv"}, format="json").status_code == 400

@@ -26,6 +26,9 @@
 		respond 404
 	}
 
+	# Кабинет банка — коротким адресом (ключ ведущего остаётся в #key=… и до сервера не доходит)
+	redir /bank /stage/bank.html
+
 	# Статика: веб-приложение (SPA), /pitch/, /stage/
 	handle {
 		root * /srv
