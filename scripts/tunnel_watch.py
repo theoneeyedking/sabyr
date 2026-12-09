@@ -4,8 +4,8 @@
     python3 scripts/tunnel_watch.py            # работает, пока не остановят (Ctrl+C); make stage-up запускает его сам
     python3 scripts/tunnel_watch.py --once     # одна проверка, код возврата 0 — адрес отвечает
 
-Раз в 10 секунд открывает публичный адрес стенда (`<адрес>/health`). Если он не отвечает 4 раза подряд, а сам
-стенд на этой машине жив, — перезапускает контейнер туннеля. У временного туннеля адрес при этом меняется:
+Раз в 10 секунд открывает публичный адрес стенда (`<адрес>/health`). Если он не отвечает 4 раза подряд (или контейнер
+туннеля остановился), а сам стенд на этой машине жив, — перезапускает контейнер туннеля. У временного туннеля адрес при этом меняется:
 сторож записывает новый адрес в сцену, и QR на экране перерисовывается сам. Телефонам, которые уже вошли по
 старому QR, придётся отсканировать новый — поэтому туннель перезапускается только когда он действительно упал.
 
@@ -54,6 +54,12 @@ def log(text: str) -> None:
     print(f"{time.strftime('%H:%M:%S')} {text}", flush=True)
 
 
+def container_running(service: str) -> bool:
+    out = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", f"sabyr-{service}-1"],
+                         capture_output=True, text=True).stdout.strip()
+    return out == "true"
+
+
 def restart_tunnel(service: str) -> None:
     subprocess.run(sp.COMPOSE + ["--profile", service, "up", "-d", "--force-recreate", service],
                    cwd=ROOT, capture_output=True, text=True)
@@ -95,7 +101,9 @@ def main() -> int:
             else:
                 fails += 1
                 log(f"адрес не отвечает ({fails} из {FAILS_TO_RESTART}): {url}")
-                if fails >= FAILS_TO_RESTART and time.time() - last_restart > COOLDOWN:
+                # контейнер туннеля остановился — ждать четыре проверки незачем, поднимаем сразу
+                dead = not container_running(service)
+                if (fails >= FAILS_TO_RESTART or dead) and time.time() - last_restart > COOLDOWN:
                     if not internet():
                         if not said_offline:
                             log("! у ноутбука нет интернета — перезапуск не поможет. План Б: docs/final-runbook.md")

@@ -108,9 +108,9 @@ def main() -> int:
     env = sp.read_env()
     port = env.get("HTTP_PORT") if env.get("SABYR_DOMAIN") else env.get("API_PORT", "8000")
     local, key = f"http://localhost:{port or 8000}", env.get("STAGE_KEY", "")
-    print("1. Стенд")
+    print("1. Стенд", flush=True)
     pre = subprocess.run([sys.executable, str(ROOT / "scripts" / "preflight.py")], cwd=ROOT).returncode
-    print("\n2. Вокруг стенда")
+    print("\n2. Вокруг стенда", flush=True)
     version()
     public(local, key)
     laptop()
