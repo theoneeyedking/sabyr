@@ -4,6 +4,7 @@
 #   scripts/stage_runs.sh            — 5 прогонов: iPhone 15, Pixel 7, iPhone SE, iPhone 15, Pixel 7
 #   scripts/stage_runs.sh crowd      — 15 телефонов одновременно, каждый в своей сессии
 #   RUNS="iPhone SE,Pixel 7" scripts/stage_runs.sh   — свой набор устройств
+#   scripts/stage_runs.sh feature <флаг…>            — приёмка новых функций с включённым флагом (e2e/features.js)
 #
 # Движки WebKit и Chromium из образа Playwright (sabyr-pw-net, собирается сам из mobile/e2e/Dockerfile.field).
 # Каждый прогон: вход по QR → звонок → перевод → пауза → отказ доверенного лица → «Акт 2» → сброс.
@@ -30,7 +31,14 @@ field() {  # field <метка> <переменные окружения…>
 
 echo "Стенд: $URL"
 fail=0
-if [ "${1:-}" = crowd ]; then
+if [ "${1:-}" = feature ]; then
+  shift
+  mkdir -p "$ROOT/mobile/e2e/feature-shots"
+  docker run --rm --network host -v "$ROOT":/w:ro -v "$ROOT/mobile/e2e/feature-shots":/shots -w /w/mobile \
+    -e STAGE_URL="$URL" -e STAGE_KEY="$KEY" -e FEATURE_OUT=/shots ${FEATURE_DEVICES:+-e FEATURE_DEVICES="$FEATURE_DEVICES"} \
+    sabyr-pw-net node e2e/features.js "$@" 2>&1 | grep -vF "$KEY"
+  [ "${PIPESTATUS[0]}" = 0 ] || fail=1
+elif [ "${1:-}" = crowd ]; then
   field crowd -e FIELD_CROWD="${CROWD:-15}" | tail -n 25; [ "${PIPESTATUS[0]}" = 0 ] || fail=1
 else
   IFS=, read -ra devs <<< "${RUNS:-iPhone 15,Pixel 7,iPhone SE,iPhone 15,Pixel 7}"

@@ -65,7 +65,8 @@ def bank_feed(stage: Stage, lang: str = "ru") -> dict:
             "amount": str(t.amount), "status": t.status,
             "risk": {"score": t.risk_score, "level": t.risk_level},
             "scheme": scheme_info(t.scheme, lang)["title"],
-            "reasons": [{"code": r["code"], "text": r[lang], "source": r.get("source", "template")} for r in t.reasons],
+            "reasons": [{"code": r["code"], "text": r[lang], "source": r.get("source", "template"),
+                         **({"rule": True} if r.get("rule") else {})} for r in t.reasons],
             # что клиент ответил помощнику: первая реплика и сколько их всего
             "client_reply": replies[0] if replies else "", "client_replies": len(replies),
             "assistant_turns": sum(1 for m in messages if m.role == "assistant"),

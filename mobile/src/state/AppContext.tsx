@@ -459,14 +459,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return translate(lang, 'error.unknown');
   }, [lang, logout]);
 
+  // «Трубку положили» (флаг recent_call): запоминаем, когда закончился последний звонок — настоящий или из демо-меню.
+  const callNow = device.callActive === true || demo.onCall;
+  const wasOnCall = useRef(false);
+  const callEndedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (wasOnCall.current && !callNow) callEndedAt.current = Date.now();
+    wasOnCall.current = callNow;
+  }, [callNow]);
+
   const currentSignals = useCallback(() => {
     const live = SabyrSignals.getSignals();
+    const onCall = live.callActive === true || demo.onCall;
+    const recent = flags.recent_call && !onCall && callEndedAt.current !== null
+      ? (Date.now() - callEndedAt.current) / 1000 : null;
     return mergeSignals(
       { callActive: live.callActive, screenShared: live.screenShared },
       demo,
       sessionSeconds(sessionStart.current, Date.now()),
+      recent,
     );
-  }, [demo]);
+  }, [demo, flags.recent_call]);
 
   const value: AppContextValue = {
     ready, api, apiUrl, setApiUrl, token, client, setClient, login, logout, refreshMe,

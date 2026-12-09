@@ -223,10 +223,17 @@ def session_for_client(client: Client) -> DemoSession | None:
 
 
 def apply_session_signals(client: Client, signals: dict) -> dict:
-    """Сигнал «идёт звонок» для веб-демо приходит с пульта: в браузере его неоткуда взять."""
+    """Сигнал «идёт звонок» для веб-демо приходит с пульта: в браузере его неоткуда взять.
+
+    С флагом recent_call сюда же попадает время с конца последнего звонка сессии («трубку положили»).
+    """
     session = DemoSession.objects.filter(client=client).first()
-    if session and session.on_call:
+    if session is None:
+        return signals
+    if session.on_call:
         signals = {**signals, "on_call": True}
+    if session.call_ended_at and not session.on_call and not session.device_call and flag_service.enabled("recent_call"):
+        signals = {**signals, "recent_call_seconds": round((timezone.now() - session.call_ended_at).total_seconds())}
     return signals
 
 
@@ -360,6 +367,7 @@ def session_snapshot(session: DemoSession, lang: str) -> dict:
         "id": session.id,
         "created_at": session.created_at.isoformat(),
         "on_call": session.on_call,
+        "call_ended_at": session.call_ended_at.isoformat() if session.call_ended_at else None,
         "device": {"native": session.device_native, "on_call": session.device_call,
                    "since": session.device_call_at.isoformat() if session.device_call_at else None},
         "client": {"name": session.client.full_name, "balance": str(acc.balance) if acc else "0"},
@@ -399,8 +407,10 @@ def pinned_session(stage: Stage) -> DemoSession:
 
 def set_on_call(stage: Stage, on_call: bool) -> DemoSession:
     session = pinned_session(stage)
+    if session.on_call and not on_call:
+        session.call_ended_at = timezone.now()   # «трубку положили»
     session.on_call = on_call
-    session.save(update_fields=["on_call"])
+    session.save(update_fields=["on_call", "call_ended_at"])
     transaction.on_commit(lambda: send_session(session.id, {"type": "signals", "on_call": on_call}))
     transaction.on_commit(lambda: broadcast_stage(stage.id))
     return session
@@ -418,9 +428,11 @@ def report_device_signals(client: Client, on_call: bool) -> DemoSession:
         return session
     session.device_native = True
     if session.device_call != on_call:
+        if session.device_call and not on_call:
+            session.call_ended_at = timezone.now()   # настоящий звонок закончился
         session.device_call = on_call
         session.device_call_at = timezone.now() if on_call else None
-    session.save(update_fields=["device_native", "device_call", "device_call_at"])
+    session.save(update_fields=["device_native", "device_call", "device_call_at", "call_ended_at"])
     stage_id = session.stage_id
     transaction.on_commit(lambda: broadcast_stage(stage_id))
     return session

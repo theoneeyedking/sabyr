@@ -1267,6 +1267,9 @@ components:
             * `llm` - llm
             * `partial` - partial
             * `template` - template
+        rule:
+          type: boolean
+          description: Причину дало явное правило, а не модель
       required:
       - code
       - kz
@@ -1354,6 +1357,13 @@ components:
           type: string
           description: native — сигнал от устройства, demo — из демо-меню
           maxLength: 16
+        recent_call_seconds:
+          type: number
+          format: double
+          minimum: 0
+          nullable: true
+          description: 'Секунд с конца последнего звонка (флаг recent_call: правило
+            «трубку положили»); без флага не учитывается'
     SourceEnum:
       enum:
       - llm

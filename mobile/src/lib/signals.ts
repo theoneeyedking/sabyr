@@ -9,6 +9,8 @@ export type TransferSignals = {
   screen_share: boolean;
   session_seconds: number;
   source: 'native' | 'demo';
+  /** Секунд с конца последнего звонка (флаг recent_call, правило «трубку положили»); без флага не шлётся. */
+  recent_call_seconds?: number;
 };
 
 /**
@@ -16,7 +18,8 @@ export type TransferSignals = {
  * source = 'demo', если включён хотя бы один переключатель или устройство ничего не сообщает
  * (web, iOS); иначе 'native'.
  */
-export function mergeSignals(native: NativeSignals, demo: DemoToggles, sessionSeconds: number): TransferSignals {
+export function mergeSignals(native: NativeSignals, demo: DemoToggles, sessionSeconds: number,
+  recentCallSeconds: number | null = null): TransferSignals {
   const nativeKnown = native.callActive !== 'unknown' || native.screenShared !== 'unknown';
   const demoUsed = demo.onCall || demo.screenShare;
   return {
@@ -24,6 +27,7 @@ export function mergeSignals(native: NativeSignals, demo: DemoToggles, sessionSe
     screen_share: native.screenShared === true || demo.screenShare,
     session_seconds: Math.max(0, Math.round(sessionSeconds)),
     source: demoUsed || !nativeKnown ? 'demo' : 'native',
+    ...(recentCallSeconds === null ? {} : { recent_call_seconds: Math.max(0, Math.round(recentCallSeconds)) }),
   };
 }
 

@@ -175,7 +175,7 @@ function row(r) {
     </div>
     <div>
       <div class="t-scheme">Похоже на схему: ${esc(r.scheme)}</div>
-      <ul class="t-reasons">${r.reasons.map((x) => `<li>${esc(x.text)}${x.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')}</ul>
+      <ul class="t-reasons">${r.reasons.map((x) => `<li>${esc(x.text)}${x.rule ? '<span class="src">правило</span>' : ''}${x.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')}</ul>
       ${r.client_reply ? `<div class="t-reply"><small>Клиент ответил помощнику${r.client_replies > 1 ? ` · реплик: ${r.client_replies}` : ''}</small>«${esc(r.client_reply)}»</div>`
         : r.assistant_turns ? '<div class="t-reply"><small>Помощник</small>Задал вопрос — клиент пока не ответил</div>' : ''}
     </div>

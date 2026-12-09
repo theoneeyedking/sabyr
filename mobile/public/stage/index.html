@@ -221,6 +221,12 @@ function left(iso) {
 }
 
 // Момент для зала: телефон сам сообщил о начале звонка — крупная плашка на несколько секунд.
+/** «Трубку положили» (флаг recent_call): сколько прошло с конца звонка; пусто — флаг выключен или звонка не было. */
+function hungUp(p) {
+  if (!state.flags?.recent_call || !p.call_ended_at || p.on_call || p.device?.on_call) return '';
+  const sec = Math.max(0, Math.round((Date.now() - new Date(p.call_ended_at)) / 1000));
+  return sec < 60 ? `${sec} с назад` : `${Math.round(sec / 60)} мин назад`;
+}
 let lastDevice = { id: null, call: false };
 let flashTimer = null;
 function flashDevice(sessionId, call) {
@@ -382,7 +388,8 @@ function render() {
 
   const devCall = !!p.device?.on_call;
   $('call').textContent = devCall ? '📞 Звонок — телефон сообщил сам'
-    : p.on_call ? '📞 Идёт звонок' : p.device?.native ? 'Звонка нет · телефон следит сам' : 'Звонка нет';
+    : p.on_call ? '📞 Идёт звонок' : hungUp(p) ? `Трубку положили · ${hungUp(p)}`
+      : p.device?.native ? 'Звонка нет · телефон следит сам' : 'Звонка нет';
   $('call').classList.toggle('call', devCall || p.on_call);
   $('call').classList.toggle('device', devCall);
   flashDevice(p.id, devCall);
@@ -408,7 +415,7 @@ function render() {
     $('rh-level').textContent = `Риск ${(LEVEL_LABEL[t.risk.level] || '').toLowerCase()}`;
     $('rh-meta').textContent = `${money(t.amount)}${t.risk.scheme ? ` · похоже на схему ${t.risk.scheme.title}` : ''}`;
     $('reasons').innerHTML = t.risk.reasons.length
-      ? t.risk.reasons.map((r) => `<li>${esc(r.ru)}${r.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')
+      ? t.risk.reasons.map((r) => `<li>${esc(r.ru)}${r.rule ? '<span class="src">правило</span>' : ''}${r.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')
       : '<li class="muted" style="padding:0">Риск низкий — перевод проходит</li>';
     const msgs = (t.assistant_messages || []).slice(-6);
     $('chat').innerHTML = msgs.map((m) => `<div class="bubble ${m.role === 'user' ? 'user' : 'assistant'}">${esc(m.text)}</div>`).join('')

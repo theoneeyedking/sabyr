@@ -91,6 +91,8 @@ SABYR = {
     "TRUSTED_WAIT_MINUTES": int(os.environ.get("SABYR_TRUSTED_WAIT_MINUTES", "30")),
     # смена и отвязка доверенного лица вступают в силу через столько часов (как у Altyn Bank — 24 ч)
     "TRUSTED_CHANGE_HOURS": int(os.environ.get("SABYR_TRUSTED_CHANGE_HOURS", "24")),
+    # правило «трубку положили»: сколько минут после звонка перевод новому получателю считается связанным с ним
+    "RECENT_CALL_MINUTES": int(os.environ.get("SABYR_RECENT_CALL_MINUTES", "30")),
     "ASSISTANT_MIN_TURNS": 2,
     "ASSISTANT_MAX_TURNS": 4,
     "MODEL_DIR": os.environ.get("SABYR_MODEL_DIR", str(BASE_DIR.parent / "ml" / "artifacts")),

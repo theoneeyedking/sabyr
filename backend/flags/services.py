@@ -2,8 +2,6 @@
 (gunicorn, uvicorn), а переключатель на пульте должен действовать сразу и везде."""
 from __future__ import annotations
 
-from intervention.services import InterventionError
-
 from .models import FeatureFlag
 from . import registry
 from .registry import BY_KEY
@@ -37,6 +35,8 @@ def describe() -> list[dict]:
 
 def set_flag(key: str, on: bool) -> None:
     if key not in BY_KEY:
+        from intervention.services import InterventionError   # intervention сам читает флаги — импорт здесь, без цикла
+
         raise InterventionError("flag_unknown", f"Нет флага «{key}»", status=404)
     FeatureFlag.objects.update_or_create(key=key, defaults={"enabled": on})
 
