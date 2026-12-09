@@ -63,8 +63,12 @@ async function stoppedTransfer(page, code) {
 }
 
 /** Страница ведущего (кабинет банка, досье) на экране ноутбука; ключ — в #key=…, не в запросе. */
+// Страницы ведущего (кабинет банка, досье) открываются на «ноутбуке»: при проверке в настоящем Chrome на Android
+// (FEATURE_CDP) это отдельный Chromium — телефонный Chrome второго контекста не даёт.
+let laptop = null;
 async function deskPage(browser, p) {
-  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ru-RU' });
+  if (browser.sabyrPhone) laptop = laptop || await chromium.launch();
+  const ctx = await (browser.sabyrPhone ? laptop : browser).newContext({ viewport: { width: 1366, height: 768 }, locale: 'ru-RU' });
   const desk = await ctx.newPage();
   await desk.goto(`${BASE}${p}#key=${encodeURIComponent(KEY)}`, { timeout: 60000 });
   return desk;
@@ -248,8 +252,10 @@ const FEATURES = {
       await page.waitForTimeout(1500);
       must(!(await page.$(tid('recipient-guard'))), 'обычный клиент увидел предупреждение для получателя');
       await shot('before');
-      const octx = await browser.newContext({ ...ALL[device].profile, locale: 'ru-RU' });
-      const owner = await octx.newPage();
+      // владелец счёта — второй телефон; в настоящем Chrome на Android второго контекста нет: та же вкладка,
+      // сессия добровольца к этому шагу уже не нужна
+      const octx = ALL[device] ? await browser.newContext({ ...ALL[device].profile, locale: 'ru-RU' }) : null;
+      const owner = octx ? await octx.newPage() : page;
       await owner.goto(`${BASE}/demo/${code}/recipient#key=${encodeURIComponent(KEY)}`, { timeout: 90000 });
       await owner.waitForSelector(tid('recipient-guard'), { timeout: 90000 });
       must((await owner.$$(tid('recipient-sign'))).length >= 2, 'меньше двух признаков');
@@ -263,7 +269,7 @@ const FEATURES = {
       note((await desk.textContent('.owner-report')).replace(/\s+/g, ' ').trim().slice(0, 110));
       await shot('cabinet', desk);
       await desk.context().close();
-      await octx.close();
+      if (octx) await octx.close();
     },
   },
   // E4. «Меня обманули»: в истории у состоявшегося перевода — сообщение в банк, отметка счёта и черновик заявления
@@ -521,6 +527,7 @@ const FEATURES = {
         let ctx, page;
         if (name === 'Android Chrome') {
           browser = await chromium.connectOverCDP(process.env.FEATURE_CDP);
+          browser.sabyrPhone = true;   // настоящий телефонный Chrome: страницы ведущего открываются отдельным браузером
           ctx = browser.contexts()[0];
           page = ctx.pages()[0] || await ctx.newPage();
           await page.evaluate(() => { try { localStorage.clear(); } catch { /* другая страница */ } }).catch(() => undefined);
