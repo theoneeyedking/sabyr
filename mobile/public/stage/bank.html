@@ -12,6 +12,7 @@ body.bank { background: var(--primary-deep); color: #fff; height: 100vh; overflo
 body.bank.embed header { display: none; }
 .bank header { display: flex; align-items: center; justify-content: space-between; padding: 2.2vh 3vw 0; }
 .counters { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 1.6vw; padding: 2.2vh 3vw 0; }
+.counters.four { grid-template-columns: 1fr 1fr 1.5fr 1fr; }
 .counter { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); border-radius: 2.4vh; padding: 1.4vh 1.6vw 1.5vh; }
 .counter small { display: block; font-size: 1.9vh; text-transform: uppercase; letter-spacing: .12em; color: rgba(255,255,255,.55); font-weight: 600; }
 .counter b { display: block; font-size: 6.8vh; line-height: 1.05; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
@@ -91,6 +92,7 @@ body.bank.embed header { display: none; }
   <div class="counter" id="c-checked"><small>Проверено переводов</small><b id="n-checked">0</b><span id="s-checked">—</span></div>
   <div class="counter stopped" id="c-stopped"><small>Остановлено</small><b id="n-stopped">0</b><span id="s-stopped">—</span></div>
   <div class="counter saved" id="c-saved"><small>Сохранено клиентам</small><b id="n-saved">0 ₸</b><span id="s-saved">сумма остановленных переводов</span></div>
+  <div class="counter hidden" id="c-clean"><small>Прошло без вопросов</small><b id="n-clean">—</b><span id="s-clean">—</span></div>
 </section>
 
 <section class="bank-grid">
@@ -166,6 +168,7 @@ function row(r) {
   const fresh = !first && !known.has(r.id);
   const tr = r.trusted;
   const proof = r.proof ? `<a class="t-proof" target="_blank" rel="noopener" href="${API}/stage/proof.html?h=${r.proof}">квитанция из реестра ${esc(r.proof.slice(0, 10))}… ↗</a>` : '';
+  const dossier = data.dossier ? `<a class="t-proof" target="_blank" rel="noopener" href="dossier.html?t=${encodeURIComponent(r.id)}${location.search ? `&${location.search.slice(1)}` : ''}">досье спора ↗</a>` : '';
   return `<article class="row-t ${esc(r.risk.level)}${fresh ? ' fresh' : ''}">
     <div>
       <div class="t-when">${time(r.at)}${r.act === 2 ? '<span class="tag act">Акт 2</span>' : ''}${r.on_screen && r.act === 1 ? '<span class="tag onair">на экране</span>' : ''}</div>
@@ -183,6 +186,7 @@ function row(r) {
       <span class="tag ${cls}">${esc(label)}</span>
       ${tr ? `<div class="t-trusted">Доверенное лицо<br><b>${esc(tr.name)}</b> — ${esc(TRUSTED[tr.status] || tr.status)}${tr.at ? ` в ${time(tr.at)}` : ''}</div>` : '<div class="t-trusted">Доверенное лицо не привязано</div>'}
       ${proof}
+      ${dossier}
     </div>
   </article>`;
 }
@@ -201,12 +205,23 @@ function account(a) {
 function render() {
   const c = data.counters;
   const saved = Math.round(Number(c.saved));
+  // с флагом no_questions_rate «Проверено» считает все переводы стенда — то же число, что в доле «без вопросов»
+  if (data.no_questions) c.checked = Math.max(c.checked, data.no_questions.checked);
   countTo($('n-checked'), $('c-checked'), shown.checked, c.checked, String);
   countTo($('n-stopped'), $('c-stopped'), shown.stopped, c.stopped, String);
   countTo($('n-saved'), $('c-saved'), shown.saved, saved, (v) => money(v));
   shown = { checked: c.checked, stopped: c.stopped, saved };
   $('s-checked').textContent = c.sessions ? `телефонов в демо: ${c.sessions}${c.passed ? ` · прошли без паузы: ${c.passed}` : ''}` : 'ждём первого входа по QR';
   $('s-stopped').textContent = c.paused ? `ещё на паузе: ${c.paused}` : c.stopped ? 'клиентом или его близким' : '—';
+
+  // «Прошло без вопросов» (флаг no_questions_rate): четвёртый счётчик появляется только с включённым флагом
+  const nq = data.no_questions;
+  $('c-clean').classList.toggle('hidden', !nq);
+  document.querySelector('.counters').classList.toggle('four', !!nq);
+  if (nq) {
+    $('n-clean').textContent = nq.share == null ? '—' : `${nq.share} %`;
+    $('s-clean').textContent = nq.checked ? `${nq.passed} из ${nq.checked} переводов стенда — сразу, без паузы` : 'переводов пока не было';
+  }
 
   $('feed').innerHTML = data.feed.length ? data.feed.map(row).join('')
     : '<div class="empty"><b>Пока тихо</b>Лента заполнится, как только кто-нибудь из зала начнёт перевод. Здесь нет заготовленных строк — только то, что происходит на стенде сейчас.</div>';

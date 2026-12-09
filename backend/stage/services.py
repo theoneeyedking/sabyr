@@ -197,6 +197,9 @@ def reset(stage: Stage) -> int:
     sessions = list(stage.sessions.select_related("scam_account"))
     ids = [s.id for s in sessions]
     Stage.objects.filter(id=stage.id).update(pinned=None)
+    from features import callcenter   # features читает модели сцены — импорт здесь, без цикла
+
+    callcenter.clear(stage)   # ответ колл-центра с прошлого показа не переходит к следующему добровольцу
     for s in sessions:
         _delete_session_data(s)
     transaction.on_commit(lambda: [send_session(i, {"type": "ended"}) for i in ids])

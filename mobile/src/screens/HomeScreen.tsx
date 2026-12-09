@@ -83,6 +83,7 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
             <View style={styles.bankCallBody}>
               <Text style={styles.bankCallTitle}>{t(bankCalling ? 'home.bankCallingTitle' : 'home.bankNotCallingTitle')}</Text>
               <Text style={styles.bankCallText}>{t(bankCalling ? 'home.bankCallingText' : 'home.bankNotCallingText')}</Text>
+              {stage ? <Text style={styles.bankCallDemo} testID="bank-call-demo">{t('home.bankCallDemo')}</Text> : null}
             </View>
           </View>
         </Reveal>
@@ -286,6 +287,7 @@ const styles = StyleSheet.create({
   bankCallBody: { flex: 1 },
   bankCallTitle: { fontFamily: fonts.bold, fontSize: font.lead, lineHeight: 30, letterSpacing: -0.3, color: colors.onPrimary },
   bankCallText: { fontFamily: fonts.regular, fontSize: font.small + 1, lineHeight: 24, color: colors.onPrimary, marginTop: 4 },
+  bankCallDemo: { fontFamily: fonts.medium, fontSize: font.small - 2, lineHeight: 20, color: 'rgba(255,255,255,0.72)', marginTop: 10 },
   guardCard: {
     backgroundColor: colors.surface, borderRadius: 28, padding: space.md + 4, gap: space.md, ...shadow.card,
   },

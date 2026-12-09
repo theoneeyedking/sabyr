@@ -443,6 +443,42 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/{code}/dossier/{transfer_id}:
+    get:
+      operationId: stage_dossier_retrieve
+      description: Что показали клиенту, что он ответил, решение доверенного лица,
+        записи Fabric и проверка совпадения хэшей. Только для ведущего и только по
+        переводам этой сцены.
+      summary: Досье спора по переводу демо-сессии (флаг dispute_dossier)
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}/pin:
     post:
       operationId: stage_pin_create

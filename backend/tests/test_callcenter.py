@@ -42,10 +42,25 @@ def test_operator_answers_for_call_center(stage, operator, ledger):
     assert APIClient().get("/api/callcenter/status").status_code in (401, 403)
 
 
-def test_ordinary_client_has_no_source(stage, client_api=None):
+def test_ordinary_client_has_no_source(stage):
     """Вне живого демо источник не подключён — приложение баннер не показывает."""
     flags.set_flag("call_banner", True)
     person = Client.objects.filter(is_demo=True).first()
     api = APIClient()
     api.credentials(HTTP_AUTHORIZATION=f"Token {person.api_token}")
     assert api.get("/api/callcenter/status").json() == {"bank_calling": False, "source": "not_connected"}
+
+
+def test_reset_and_flag_off_clear_the_answer(stage, operator, ledger):
+    """«Звонит банк», забытое после репетиции, не достаётся следующему добровольцу."""
+    flags.set_flag("call_banner", True)
+    join(stage)
+    operator.post(f"/api/stage/{stage.code}/callcenter", {"bank_calling": True}, format="json")
+    state = operator.post(f"/api/stage/{stage.code}/reset").json()
+    assert state["callcenter"]["bank_calling"] is False
+
+    operator.post(f"/api/stage/{stage.code}/callcenter", {"bank_calling": True}, format="json")
+    operator.post("/api/stage/flags", {"key": "call_banner", "enabled": False}, format="json")
+    assert operator.post(f"/api/stage/{stage.code}/callcenter", {"bank_calling": True}, format="json").status_code == 404
+    operator.post("/api/stage/flags", {"key": "call_banner", "enabled": True}, format="json")
+    assert operator.get(f"/api/stage/{stage.code}").json()["callcenter"]["bank_calling"] is False

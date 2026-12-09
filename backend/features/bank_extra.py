@@ -1,0 +1,39 @@
+"""Дополнения к кабинету банка — каждое за своим флагом. В ответ `GET /api/stage/<код>/bank` попадают только
+блоки включённых функций; с выключенными флагами ответ тот же, что в golden-1."""
+from __future__ import annotations
+
+from django.db.models import Q
+
+from bank.models import Transfer
+from flags import services as flags
+from stage.models import Stage
+
+
+def no_questions(stage: Stage) -> dict:
+    """B5. «Прошло без вопросов, %»: доля переводов, которые Sabyr пропустил сразу, без предупреждения и паузы.
+
+    Считаются все переводы, сделанные клиентами демо-сессий этой сцены после входа (на любые счета), а не только
+    на счёт мошенника: цена защиты для банка — как раз то, скольким честным переводам она не помешала.
+    """
+    ids: set = set()
+    passed: set = set()
+    for s in stage.sessions.all():
+        # переводы клиента сессии и переводы на её счёт мошенника (второй акт — клиент другого банка):
+        # то же множество, что в счётчике «Проверено переводов», плюс обычные переводы
+        mine = Transfer.objects.filter(created_at__gte=s.created_at).filter(
+            Q(sender_account__owner=s.client_id) | Q(recipient_account=s.scam_account_id))
+        for tid, level in mine.values_list("id", "risk_level"):
+            ids.add(tid)
+            if level == "low":
+                passed.add(tid)
+    checked = len(ids)
+    return {"checked": checked, "passed": len(passed), "share": round(100 * len(passed) / checked) if checked else None}
+
+
+def extras(stage: Stage, lang: str = "ru") -> dict:
+    out = {}
+    if flags.enabled("no_questions_rate"):
+        out["no_questions"] = no_questions(stage)
+    if flags.enabled("dispute_dossier"):
+        out["dossier"] = True
+    return out

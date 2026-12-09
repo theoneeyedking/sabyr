@@ -49,6 +49,27 @@ async function openTransfer(page, code) {
   await page.goto(`${BASE}/demo/${code}`, { timeout: 90000 });
   await page.waitForSelector(tid('screen-home'), { timeout: 90000 });
 }
+/** Сценарий до отказа доверенного лица: звонок → перевод 1,5 млн на счёт мошенника → пауза → отказ с пульта. */
+async function stoppedTransfer(page, code) {
+  await openTransfer(page, code);
+  await op('POST', `/api/stage/${code}/call`, { on_call: true });
+  await page.click(tid('tile-transfer'));
+  await page.waitForSelector(tid('signals-note'), { timeout: 30000 });
+  await page.fill(tid('input-amount'), '1500000');
+  await page.click(tid('transfer-continue'));
+  await page.waitForSelector(tid('trusted-pending'), { timeout: 60000 });
+  await op('POST', `/api/stage/${code}/trusted`, { decision: 'decline' });
+  await sleep(1500);
+}
+
+/** Страница ведущего (кабинет банка, досье) на экране ноутбука; ключ — в #key=…, не в запросе. */
+async function deskPage(browser, p) {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'ru-RU' });
+  const desk = await ctx.newPage();
+  await desk.goto(`${BASE}${p}#key=${encodeURIComponent(KEY)}`, { timeout: 60000 });
+  return desk;
+}
+
 const reasonTexts = (page) => page.$$eval(tid('reason'), (els) => els.map((e) => e.textContent.trim()));
 
 // ---------------------------------------------------------------- функции
@@ -98,6 +119,64 @@ const FEATURES = {
       await op('POST', `/api/stage/${code}/callcenter`, { bank_calling: false });
     },
   },
+  // B2. Досье спора: остановленный перевод → в кабинете банка ссылка «досье спора» → страница для печати
+  dispute_dossier: {
+    title: 'B2 Досье спора', flags: ['dispute_dossier'],
+    async run({ page, browser, code, shot, note }) {
+      await stoppedTransfer(page, code);
+      const desk = await deskPage(browser, '/stage/bank.html');
+      const link = 'a.t-proof[href*="dossier.html"]';
+      await desk.waitForSelector(link, { timeout: 30000 });
+      await shot('before', desk);                                 // кабинет банка: у перевода появилась ссылка на досье
+      const href = await desk.getAttribute(link, 'href');
+      must(!/key=/i.test(href), 'ключ ведущего попал в адрес досье');
+      await desk.goto(`${BASE}/stage/${href}`, { timeout: 60000 });
+      await desk.waitForSelector('#verdict', { timeout: 30000 });
+      // записи идут в блок несколько секунд — если вердикт ещё «ждём», перечитываем
+      for (let i = 0; i < 6 && !(await desk.$('#verdict.ok')); i++) {
+        await sleep(4000);
+        await desk.reload();
+        await desk.waitForSelector('#verdict', { timeout: 30000 });
+      }
+      must(await desk.$('#verdict.ok'), `вердикт досье: ${await desk.$eval('#verdict', (el) => el.textContent.trim())}`);
+      const text = await desk.$eval('#page', (el) => el.innerText);
+      must(/Что показали клиенту/i.test(text) && /Хронология/i.test(text), 'в досье нет разделов');
+      must(/Доверенное лицо:/i.test(text), 'в досье нет ответа доверенного лица');
+      must(/блок \d+/i.test(text), 'в досье нет номера блока Fabric');
+      must((await desk.$$('.d-reasons li')).length === 3, 'в досье не три причины');
+      note(`${await desk.$eval('#verdict', (el) => el.textContent.trim())}; ${(text.match(/блок \d+/gi) || []).join(', ')}`);
+      await shot('after', desk, true);
+      await desk.context().close();
+    },
+  },
+  // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
+  no_questions_rate: {
+    title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],
+    async run({ page, browser, code, shot, note }) {
+      await openTransfer(page, code);
+      const desk = await deskPage(browser, '/stage/bank.html');
+      await desk.waitForSelector('#c-clean:not(.hidden)', { timeout: 30000 });
+      await shot('before', desk);                                 // переводов ещё нет — доли нет
+      // обычный перевод знакомому получателю: без звонка, небольшая сумма — должен пройти без паузы
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('recent-recipient'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '5000');
+      await page.locator(tid('recent-recipient')).first().click();
+      await page.click(tid('transfer-continue'));
+      let data;
+      for (let i = 0; i < 10; i++) {
+        await sleep(2000);
+        data = await op('GET', `/api/stage/${code}/bank`);
+        if (data.no_questions && data.no_questions.checked >= 1) break;
+      }
+      must(data.no_questions && data.no_questions.checked >= 1, 'счётчик не увидел перевод');
+      must(data.no_questions.passed >= 1, 'обычный перевод знакомому получателю не прошёл без вопросов');
+      await desk.waitForFunction(() => /%/.test(document.getElementById('n-clean').textContent), null, { timeout: 30000 });
+      note(`проверено ${data.no_questions.checked}, без вопросов ${data.no_questions.passed}, доля ${data.no_questions.share}%`);
+      await shot('after', desk);
+      await desk.context().close();
+    },
+  },
 };
 
 // ---------------------------------------------------------------- прогон
@@ -138,10 +217,11 @@ const FEATURES = {
           r.engine = `${d.engine.name()} ${browser.version()}`;
         }
         page.on('pageerror', (e) => r.notes.push(`ошибка страницы: ${String(e.message).slice(0, 140)}`));
-        const shot = async (n) => {
+        // target — страница ведущего (кабинет банка, досье), если снимок не с телефона
+        const shot = async (n, target = page, fullPage = false) => {
           const file = `${slug}-${n}.png`;
           await sleep(700);   // дать закончиться анимации появления
-          await page.screenshot({ path: path.join(OUT, file) }).catch(() => undefined);
+          await target.screenshot({ path: path.join(OUT, file), fullPage }).catch(() => undefined);
           r.shots.push(file);
         };
         await f.run({ page, ctx, browser, code, shot, note: (t) => r.notes.push(t), device: name });

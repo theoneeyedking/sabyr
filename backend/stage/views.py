@@ -122,8 +122,29 @@ def state(request, code):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def bank(request, code):
+    from features import bank_extra   # features читает модели сцены — импорт здесь, без цикла
+
     stage = _operator_stage(request, code)
-    return Response(bank_cabinet.bank_feed(stage, stage.lang))
+    return Response({**bank_cabinet.bank_feed(stage, stage.lang), **bank_extra.extras(stage, stage.lang)})
+
+
+@extend_schema(summary="Досье спора по переводу демо-сессии (флаг dispute_dossier)", tags=TAG, auth=[],
+               description="Что показали клиенту, что он ответил, решение доверенного лица, записи Fabric и проверка "
+                           "совпадения хэшей. Только для ведущего и только по переводам этой сцены.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def dossier(request, code, transfer_id):
+    from features import dossier as dossiers
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("dispute_dossier")
+    data = dossiers.build(stage, transfer_id, stage.lang)
+    if data is None:
+        raise InterventionError("dossier_not_found", "Перевод не найден на этой сцене", status=404)
+    return Response(data)
 
 
 @extend_schema(summary="Настройки сцены: язык новых демо-сессий и адрес стенда для телефонов", tags=TAG, auth=[],
@@ -169,7 +190,10 @@ def call(request, code):
 def callcenter(request, code):
     from features import callcenter as cc   # features читает модели сцены — импорт здесь, без цикла
 
+    from features.views import require
+
     stage = _operator_stage(request, code)
+    require("call_banner")
     data = parse(inline_serializer("StageCallCenterIn", {"bank_calling": serializers.BooleanField()}), request.data)
     cc.set_stage_status(stage, data["bank_calling"])
     services.notify_stage_sessions(stage)
@@ -252,6 +276,10 @@ def flags(request):
             flag_service.set_flag(data["key"], data["enabled"])
         else:
             raise InterventionError("flag_unknown", "Укажите key или all", status=400)
+        if not flag_service.enabled("call_banner"):
+            from features import callcenter as cc
+
+            cc.clear()   # флаг выключили — ответ колл-центра возвращается к «банк не звонит»
         services.broadcast_flags()
     return Response({"flags": flag_service.describe()})
 
