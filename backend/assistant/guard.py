@@ -101,6 +101,29 @@ def sanitize(text: str) -> str:
     return text.strip()[:MAX_INPUT_CHARS]
 
 
+# Что вырезается из реплики клиента перед отправкой во внешнюю модель: клиент может сам продиктовать
+# помощнику номер карты, счёта, телефон или ИИН — модели они не нужны, а банк за них отвечает
+_IBAN = re.compile(r"\bKZ\d{2}[A-Z0-9]{16}\b", re.IGNORECASE)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+_LONG_NUMBER = re.compile(r"(?<!\d)\+?\d(?:[\s\-()]{0,2}\d){8,}(?!\d)")     # 9 цифр и больше: телефон, карта, ИИН, счёт
+HIDDEN_NUMBER, HIDDEN_NAME = "[номер скрыт]", "[имя скрыто]"
+
+
+def redact(text: str, names: tuple[str, ...] = ()) -> str:
+    """Реплика клиента для внешней модели: без номеров (телефон, карта, счёт, ИИН), почты и известных имён.
+
+    names — полные имена участников перевода (клиент, доверенное лицо, получатель): каждое слово имени
+    длиннее двух букв заменяется меткой. Суммы и короткие числа остаются — они нужны для разговора.
+    """
+    text = _EMAIL.sub(HIDDEN_NUMBER, _IBAN.sub(HIDDEN_NUMBER, text))
+    text = _LONG_NUMBER.sub(HIDDEN_NUMBER, text)
+    words = {w for name in names for w in re.findall(r"\w+", name or "") if len(w) > 2 and not w.isdigit()}
+    for w in sorted(words, key=len, reverse=True):
+        # имя в любой падежной форме: «Данияр», «Данияру», «Сейткали», «Сейткалиевой»
+        text = re.sub(rf"(?<!\w){re.escape(w)}\w{{0,4}}", HIDDEN_NAME, text, flags=re.IGNORECASE)
+    return text
+
+
 def inspect_input(text: str) -> list[str]:
     """Коды сработавших правил для реплики клиента (пустой список — реплика обычная)."""
     return [code for code, pattern in INPUT_PATTERNS.items() if pattern.search(text)]

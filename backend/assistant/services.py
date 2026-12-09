@@ -35,7 +35,7 @@ def _generate(transfer: Transfer, lang: str, history: list[dict], turn: int) -> 
                                  transfer.risk_level)
     try:
         provider = get_provider()
-        text = provider.generate(system, build_messages(lang, history))[:MAX_REPLY_CHARS].strip()
+        text = provider.generate(system, build_messages(lang, _for_model(transfer, history)))[:MAX_REPLY_CHARS].strip()
     except LLMUnavailable as e:
         log.warning("LLM недоступна, отвечаю статическим текстом: %s", e)
         return static_reply(transfer.scheme, lang, turn), "static", str(e), report
@@ -47,6 +47,21 @@ def _generate(transfer: Transfer, lang: str, history: list[dict], turn: int) -> 
         log.warning("перевод %s: ответ LLM не прошёл проверку %s", transfer.id, report["output_flags"])
         return static_reply(transfer.scheme, lang, turn), "static", "ответ модели не прошёл проверку безопасности", report
     return text, provider.name, "", report
+
+
+def _for_model(transfer: Transfer, history: list[dict]) -> list[dict]:
+    """История диалога в том виде, в каком она уходит во внешнюю модель: реплики клиента — без номеров и имён.
+
+    В базе банка реплика хранится как есть; наружу — только обезличенная (docs/llm-data.md).
+    """
+    from trusted import contacts
+
+    sender = transfer.sender_account.owner
+    contact = contacts.active_contact(sender) if sender else None
+    names = (sender.full_name if sender else "", transfer.recipient_account.display_name,
+             getattr(transfer.recipient_account.owner, "full_name", ""),
+             contact.trusted.full_name if contact else "")
+    return [dict(m, text=guard.redact(m["text"], names)) if m["role"] == "user" else m for m in history]
 
 
 # Пространство ключей advisory-блокировок PostgreSQL для диалога помощника (произвольная константа).
