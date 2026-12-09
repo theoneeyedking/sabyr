@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
@@ -13,7 +13,7 @@ import { colors, font, fonts, radius, shadow, space, noOutline } from '../theme'
 
 /** Перевод: счёт получателя и сумма. «Продолжить» отправляет перевод на проверку Sabyr. */
 export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
-  const { api, client, t, describeError, currentSignals, prefillAccount, setPrefillAccount, demo, stage, device } = useApp();
+  const { api, client, t, describeError, currentSignals, prefillAccount, setPrefillAccount, demo, stage, device, flags, stageTick } = useApp();
   const deviceCall = device.callActive === true;   // настоящий звонок, о котором сообщил нативный модуль
   // В живом демо получатель уже заполнен — счёт «мошенника» этой сессии
   const [account, setAccount] = useState(stage?.role === 'client' ? stage.recipient : '');
@@ -36,6 +36,32 @@ export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
     api.history(100).then((items) => { if (alive) setRecent(recentRecipients(items)); }).catch(() => undefined);
     return () => { alive = false; };
   }, [api]);
+
+  // Сценарий «Фейковый магазин» (флаг fake_shop): пульт выбрал схему без звонка — в форме сумма предоплаты.
+  // Подставляется только в пустое поле: то, что человек уже набрал, не трогаем.
+  const [scenario, setScenario] = useState<string | null>(null);
+  const prefilled = useRef<string | null>(null);   // сумма, которую подставили мы: один раз на включение сценария
+  const scenarioOn = !!flags.fake_shop && stage?.role === 'client';
+  useEffect(() => {
+    const drop = () => {
+      setScenario(null);
+      const was = prefilled.current;
+      prefilled.current = null;
+      if (was) setAmount((v) => (v === was ? '' : v));   // сценарий сняли — нашу сумму убираем, чужую не трогаем
+    };
+    if (!scenarioOn) { drop(); return undefined; }
+    let alive = true;
+    api.scenario().then((r) => {
+      if (!alive) return;
+      if (r.kind !== 'fake_shop' || !r.amount) { drop(); return; }
+      setScenario(r.kind);
+      if (prefilled.current) return;
+      const text = formatAmountInput(String(Math.round(Number(r.amount))));
+      prefilled.current = text;
+      setAmount((v) => v || text);
+    }).catch(() => { if (alive) setScenario(null); });
+    return () => { alive = false; };
+  }, [scenarioOn, api, stageTick]);
 
   // Счёт, выбранный в демо-меню, подставляется в форму один раз.
   useEffect(() => {
@@ -86,6 +112,17 @@ export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
         </View>
       }
     >
+      {scenario === 'fake_shop' ? (
+        <Reveal style={styles.signals}>
+          <View testID="scenario-note" style={styles.signalsInner}>
+            <View style={styles.signal}>
+              <Icon name="info" size={20} color={colors.primary} />
+              <Text style={styles.signalText}>{t('transfer.scenarioFakeShop')}</Text>
+            </View>
+          </View>
+        </Reveal>
+      ) : null}
+
       <Reveal style={[styles.field, styles.amountField, focus === 'amount' && styles.fieldFocus]}>
         <Caption>{t('transfer.amount')}</Caption>
         <View style={styles.amountRow}>

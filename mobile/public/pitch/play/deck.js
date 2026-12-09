@@ -27,6 +27,15 @@
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('sabyr-deck') : null;
 
   const slides = $$('.slide');
+  // Показ на 5 минут (?slides&show): основная линия — эти слайды по порядку; остальные — приложение,
+  // вызываются одной клавишей (цифра), Esc или 0 возвращает на место. Раскладка по времени — docs/speech.md.
+  const SHOW = ['s-story', 's-scale', 's-exists', 's-live', 's-money', 's-deploy', 's-honest', 's-end'];
+  const showMode = params.has('show');
+  // слайды-ответы на вопросы жюри (.qa) в основную линию не входят никогда: их выводит ведущий
+  const line = showMode ? SHOW.map((id) => slides.findIndex((sl) => sl.id === id)).filter((n) => n >= 0)
+    : slides.map((_, n) => n).filter((n) => !slides[n].classList.contains('qa'));
+  const appendix = slides.map((_, n) => n).filter((n) => !line.includes(n));
+  let ret = null;   // куда вернуться из приложения
   const stepped = (sl) => $$('[data-in],[data-out],[data-only]', sl);
   const nums = (v) => (v == null ? [] : String(v).split(',').map(Number));
   const stepsOf = (sl) => {
@@ -39,7 +48,16 @@
     const lines = $$('.notes p', sl).filter((p) => Number(p.dataset.s || 0) <= step);
     return lines.length ? lines[lines.length - 1] : null;
   };
-  const noteOf = (sl, step) => lineOf(sl, step)?.textContent.trim() ?? '';
+  // субтитры на казахском (captions-kz.js): голос остаётся русским, меняется только текст на экране
+  const KZ = window.SABYR_CAP_KZ || {};
+  let capLang = params.has('kz') ? 'kz' : 'ru';
+  const ruNoteOf = (sl, step) => lineOf(sl, step)?.textContent.trim() ?? '';
+  const noteOf = (sl, step) => {
+    const line = lineOf(sl, step);
+    if (!line) return '';
+    return (capLang === 'kz' && KZ[`${sl.id}-${Number(line.dataset.s || 0)}`]) || line.textContent.trim();
+  };
+  let ruWords = 0;   // сколько слов в русской реплике шага: подсветка идёт по голосу, а он русский
   const visibleAt = (el, step) => (el.dataset.only != null
     ? nums(el.dataset.only).includes(step)
     : step >= (el.dataset.in != null ? Number(el.dataset.in) : 0) && step < (el.dataset.out != null ? Number(el.dataset.out) : Infinity));
@@ -48,7 +66,8 @@
   let s = 0;
   let startedAt = null;
   let slideAt = Date.now();
-  let captions = true;
+  // в фильме субтитры включены; на выступлении (?slides) текст реплик — в окне ведущего, на экране его включает T
+  let captions = filmMode || params.has('cap');
 
   const money = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   function count(el) {
@@ -106,7 +125,9 @@
     $('#progress i').style.width = `${(done / total) * 100}%`;
     $('#pos').textContent = `${i + 1} / ${slides.length}`;
     const note = noteOf(slides[i], s);
+    ruWords = ruNoteOf(slides[i], s).split(' ').filter(Boolean).length;
     $('#cap').hidden = !captions || !note;
+    $('#cap').lang = capLang === 'kz' ? 'kk' : 'ru';
     // субтитры — по словам, чтобы фильм мог подсвечивать произносимое
     $('#cap p').replaceChildren(...note.split(' ').filter(Boolean).flatMap((word, n) => {
       const span = document.createElement('span');
@@ -128,16 +149,32 @@
   function next() {
     if (startedAt == null) startedAt = Date.now();
     $('#hint').hidden = true;
+    const at = line.indexOf(i);
     if (s < stepsOf(slides[i])) go(i, s + 1);
-    else if (i < slides.length - 1) go(i + 1, 0);
+    else if (at === -1) back();                                   // слайд приложения досмотрен — назад в показ
+    else if (at < line.length - 1) go(line[at + 1], 0);
   }
   function prev() {
+    const at = line.indexOf(i);
     if (s > 0) go(i, s - 1);
-    else if (i > 0) go(i - 1, stepsOf(slides[i - 1]));
+    else if (at === -1) back();
+    else if (at > 0) go(line[at - 1], stepsOf(slides[line[at - 1]]));
+  }
+  // приложение: слайд вне основной линии, сразу целиком
+  function openAppendix(n) {
+    const idx = appendix[n];
+    if (idx == null) return;
+    if (line.includes(i)) ret = { i, s };
+    go(idx, stepsOf(slides[idx]));
+  }
+  function back() {
+    if (ret) go(ret.i, ret.s); else go(line[0], 0);
+    ret = null;
   }
   function home() {
     startedAt = null;
-    go(0, 0);
+    ret = null;
+    go(line[0], 0);
   }
 
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -187,6 +224,10 @@
     else root.webkitRequestFullscreen();
   }
   const toggleCaptions = () => { captions = !captions; apply(); };
+  const langLabel = () => $$('#pl-lang, #cap-lang').forEach((b) => { b.textContent = capLang === 'kz' ? 'РУС' : 'ҚАЗ'; });
+  document.addEventListener('DOMContentLoaded', langLabel);
+  langLabel();
+  const toggleCapLang = () => { capLang = capLang === 'kz' ? 'ru' : 'kz'; captions = true; langLabel(); apply(); };
   const clock = (sec) => `${sec < 0 ? '−' : ''}${Math.floor(Math.abs(sec) / 60)}:${String(Math.floor(Math.abs(sec) % 60)).padStart(2, '0')}`;
 
   // ---------- фильм ----------
@@ -220,7 +261,12 @@
   }
 
   /** Подсвечивает слова субтитров до n-го включительно. */
-  const litWords = (n) => $$('#cap .w').forEach((el, idx) => el.classList.toggle('on', idx <= n));
+  const litWords = (n) => {
+    const words = $$('#cap .w');
+    // казахский перевод другой длины: номер произносимого русского слова переводим в долю реплики
+    const upTo = capLang === 'kz' && ruWords ? Math.round(((n + 1) / ruWords) * words.length) - 1 : n;
+    words.forEach((el, idx) => el.classList.toggle('on', idx <= upTo));
+  };
   /** Подсветка по времени, пропорционально длине слов (когда точных отметок от голоса нет). */
   const weight = (word) => word.length + 1 + (/[,;:—–]$/.test(word) || word === '—' ? 3 : 0);
   /** Подсвечивает слова words (с номера first) равномерно по их длине за seconds секунд, начиная через delay. */
@@ -421,6 +467,7 @@
     });
     addEventListener('pagehide', () => music()?.pause(0.1));
     $('#pl-cap').addEventListener('click', toggleCaptions);
+    $('#pl-lang').addEventListener('click', toggleCapLang);
     $('#pl-fs').addEventListener('click', fullscreen);
     $('#end-replay').addEventListener('click', begin);
     const scrub = $('#pl-scrub');
@@ -439,6 +486,7 @@
       else if (k === 'Home') playStep(0);
       else if (k === 'f' || k === 'F' || k === 'а' || k === 'А') fullscreen();
       else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleCaptions();
+      else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleCapLang();
       else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') $('#pl-mute').click();
       wake();
     });
@@ -455,18 +503,27 @@
     addEventListener('orientationchange', () => setTimeout(fit, 250)); // iOS сообщает новые размеры с задержкой
     window.visualViewport?.addEventListener('resize', fit);
     const [hi, hs] = location.hash.slice(1).split('.').map(Number);
-    go(Number.isFinite(hi) && hi > 0 ? hi - 1 : 0, Number.isFinite(hs) ? hs : 0, true);
+    go(Number.isFinite(hi) && hi > 0 ? hi - 1 : line[0], Number.isFinite(hs) ? hs : 0, true);
     requestAnimationFrame(() => slides.forEach((sl) => sl.classList.remove('snap')));
+    if (params.has('bare')) document.body.classList.add('bare');   // слайд внутри экрана режиссёра: без кнопок
+    setTimeout(() => { $('#hint').hidden = true; }, 6000);          // подсказка клавиш не висит над заголовком
+    if (showMode) {
+      $('#hint').innerHTML = '<b>→</b> дальше · <b>1–9</b> — слайд из приложения · <b>Esc</b> — вернуться · <b>P</b> — окно ведущего';
+    }
 
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (params.has('bare')) return;   // слайды внутри окна режиссёра листает только режиссёр
       const k = e.key;
+      if (showMode && /^[1-9]$/.test(k)) { openAppendix(Number(k) - 1); wake(); return; }
+      if (showMode && (k === 'Escape' || k === '0')) { back(); wake(); return; }
       if (k === 'ArrowRight' || k === ' ' || k === 'PageDown' || k === 'Enter') { e.preventDefault(); next(); }
       else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); prev(); }
       else if (k === 'Home') home();
-      else if (k === 'End') go(slides.length - 1, 0);
+      else if (k === 'End') go(line.length ? line[line.length - 1] : slides.length - 1, 0);
       else if (k === 'f' || k === 'F' || k === 'а' || k === 'А') fullscreen();
       else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleCaptions();
+      else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleCapLang();
       else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') {
         window.open(`${location.pathname}?presenter=1`, 'sabyr-presenter', 'width=980,height=760');
       }
@@ -475,6 +532,7 @@
     $('#nav-next').addEventListener('click', next);
     $('#nav-prev').addEventListener('click', prev);
     $('#cap-toggle').addEventListener('click', toggleCaptions);
+    $('#cap-lang').addEventListener('click', toggleCapLang);
     $('#fs-toggle').addEventListener('click', fullscreen);
     // касание: правая часть сцены — вперёд, левая треть — назад
     $('#catch').addEventListener('click', (e) => {
@@ -490,6 +548,16 @@
       if (data.cmd === 'next') next();
       if (data.cmd === 'prev') prev();
       if (data.cmd === 'home') home();
+      if (data.cmd === 'appendix') {                                // слайд-ответ на вопрос жюри; «дальше» вернёт в показ
+        const idx = slides.findIndex((sl) => sl.id === data.id);
+        if (idx >= 0) { if (line.includes(i)) ret = { i, s }; go(idx, stepsOf(slides[idx]), true); }
+      }
+      if (data.cmd === 'back') back();
+      if (data.cmd === 'pause') window.SabyrScene?.pause(!!data.on); // слайды скрыты — трёхмерную сцену не рисуем
+      if (data.cmd === 'goto') {                                    // экран режиссёра ставит нужный слайд и шаг
+        const idx = slides.findIndex((sl) => sl.id === data.id);
+        if (idx >= 0) go(idx, data.step === 'last' ? stepsOf(slides[idx]) : Number(data.step) || 0);
+      }
     });
   }
 
@@ -523,6 +591,15 @@
     $('#bprev').addEventListener('click', () => send('prev'));
     $('#bhome').addEventListener('click', () => send('home'));
     $('#bqa').addEventListener('click', () => { $('#qa').hidden = !$('#qa').hidden; });
+    // у каждого вопроса — кнопка, которая выводит его слайд на экран зрителей, и возврат к показу
+    $$('#qa details[data-q]').forEach((d) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'На экран', className: 'qa-show' });
+      b.addEventListener('click', (e) => { e.preventDefault(); channel?.postMessage({ type: 'cmd', cmd: 'appendix', id: d.dataset.q }); d.open = true; });
+      $('summary', d).append(' ', b);
+    });
+    const backBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Вернуться к показу', className: 'qa-show' });
+    backBtn.addEventListener('click', () => send('back'));
+    $('#qa').prepend(backBtn);
     addEventListener('keydown', (e) => {
       const k = e.key;
       if (k === 'ArrowRight' || k === ' ' || k === 'PageDown') { e.preventDefault(); send('next'); }

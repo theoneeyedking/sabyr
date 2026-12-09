@@ -149,6 +149,322 @@ const FEATURES = {
       await desk.context().close();
     },
   },
+  // B6. «Фейковый магазин»: кнопка на пульте — звонка нет, сумма предоплаты в форме, перевод ловит модель получателя
+  fake_shop: {
+    title: 'B6 «Фейковый магазин»', flags: ['fake_shop'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      await shot('before');
+      const st0 = await op('POST', `/api/stage/${code}/scenario`, { kind: 'fake_shop' });
+      must(st0.scenario && st0.scenario.kind === 'fake_shop', 'пульт не включил сценарий');
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('scenario-note'), { timeout: 30000 });
+      must(!(await page.$(tid('signals-note'))), 'в сценарии без звонка показан сигнал звонка');
+      const amount = (await page.inputValue(tid('input-amount'))).replace(/\D/g, '');
+      must(amount === '45000', `сумма предоплаты не подставилась: «${amount}»`);
+      await shot('form');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+      const st = await op('GET', `/api/stage/${code}`);
+      const risk = st.pinned.transfer.risk;
+      must(risk.level === 'high', `уровень риска ${risk.level}`);
+      must(!risk.reasons.some((r) => /CALL/.test(r.code)), 'среди причин есть звонок');
+      note(`риск ${risk.score} без звонка; причины: ${risk.reasons.map((r) => r.code).join(', ')}`);
+      await page.locator(tid('reason')).first().scrollIntoViewIfNeeded();
+      await shot('after');
+    },
+  },
+  // B7. Адаптер Антифрод-центра: в кабинете банка — место под отметку центра, заглушка честно «не подключён»
+  antifraud_adapter: {
+    title: 'B7 Адаптер Антифрод-центра', flags: ['antifraud_adapter'],
+    async run({ page, browser, code, shot, note }) {
+      await stoppedTransfer(page, code);
+      const desk = await deskPage(browser, '/stage/bank.html');
+      await desk.waitForSelector('#af:not(.hidden)', { timeout: 30000 });
+      await desk.waitForSelector('.acc-marks .centre', { timeout: 30000 });
+      const head = await desk.$eval('#af', (el) => el.textContent.trim());
+      const mark = await desk.$eval('.acc-marks .centre', (el) => el.innerText.replace(/\s+/g, ' ').trim());
+      must(/не подключён/.test(head) && /нужен доступ банка/.test(mark) && /тестовая заглушка/.test(mark), `подпись заглушки: ${mark}`);
+      note(mark);
+      await shot('after', desk);
+      await desk.context().close();
+    },
+  },
+  // E1. Теневой режим: тот же перевод, что в основном сценарии, проходит без паузы; решение Sabyr — в кабинете банка
+  shadow_mode: {
+    title: 'E1 Теневой режим', flags: ['shadow_mode'],
+    async run({ page, browser, code, shot, note }) {
+      await openTransfer(page, code);
+      const st0 = await op('POST', `/api/stage/${code}/shadow`, { on: true });
+      must(st0.shadow && st0.shadow.on === true, 'пульт не включил теневой режим');
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('input-amount'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      await shot('before');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('screen-confirm'), { timeout: 60000 });       // обычное подтверждение, не пауза
+      must(!(await page.$(tid('screen-sabyr'))) && !(await page.$(tid('reasons'))), 'клиент в теневом режиме увидел предупреждение');
+      await shot('phone');
+      const desk = await deskPage(browser, '/stage/bank.html?tab=shadow');
+      await desk.waitForSelector('#pane-shadow:not(.hidden) .sh-row', { timeout: 30000 });
+      const would = await desk.$eval('.sh-row .would', (el) => el.textContent.trim());
+      must(/поставил бы на паузу/.test(would), `в журнале теневого режима: ${would}`);
+      must((await desk.$$('.sh-row .t-reasons li')).length === 3, 'в журнале не три причины');
+      note(would);
+      await shot('after', desk);
+      // «теневой прогон» с пульта добавляет вторую запись без участия телефона
+      await op('POST', `/api/stage/${code}/shadow-run`);
+      await desk.waitForFunction(() => document.querySelectorAll('.sh-row').length === 2, null, { timeout: 30000 });
+      await desk.context().close();
+    },
+  },
+  // E2. «Что вам скажут дальше»: на экране паузы — шкала «шаг 3 из 4» и следующая фраза мошенника
+  next_steps: {
+    title: 'E2 «Что вам скажут дальше»', flags: ['next_steps'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      await op('POST', `/api/stage/${code}/call`, { on_call: true });
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('signals-note'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      await shot('before');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+      await page.waitForSelector(tid('next-steps'), { timeout: 30000 });
+      const step = (await page.textContent(tid('next-steps-step'))).trim();
+      const phrase = (await page.textContent(tid('next-phrase'))).trim();
+      must(/3/.test(step) && /4/.test(step), `шкала шагов: «${step}»`);
+      must(phrase.length > 20, 'нет следующей фразы мошенника');
+      note(`${step}; ${phrase.slice(0, 70)}…`);
+      await page.locator(tid('next-steps')).scrollIntoViewIfNeeded();
+      await shot('after');
+    },
+  },
+  // E3. Sabyr для получателя: владелец счёта-дропа видит предупреждение и сообщает в банк; у Гульнары карточки нет
+  recipient_guard: {
+    title: 'E3 Sabyr для получателя', flags: ['recipient_guard'],
+    async run({ page, browser, code, shot, note, device }) {
+      await openTransfer(page, code);
+      await page.waitForTimeout(1500);
+      must(!(await page.$(tid('recipient-guard'))), 'обычный клиент увидел предупреждение для получателя');
+      await shot('before');
+      const octx = await browser.newContext({ ...ALL[device].profile, locale: 'ru-RU' });
+      const owner = await octx.newPage();
+      await owner.goto(`${BASE}/demo/${code}/recipient#key=${encodeURIComponent(KEY)}`, { timeout: 90000 });
+      await owner.waitForSelector(tid('recipient-guard'), { timeout: 90000 });
+      must((await owner.$$(tid('recipient-sign'))).length >= 2, 'меньше двух признаков');
+      must(/232-1/.test(await owner.textContent(tid('recipient-law'))), 'нет статьи об ответственности');
+      await shot('phone', owner);
+      await owner.click(tid('recipient-report'));
+      await owner.waitForSelector(tid('recipient-reported'), { timeout: 30000 });
+      await shot('after', owner);
+      const desk = await deskPage(browser, '/stage/bank.html');
+      await desk.waitForSelector('.owner-report', { timeout: 30000 });
+      note((await desk.textContent('.owner-report')).replace(/\s+/g, ' ').trim().slice(0, 110));
+      await shot('cabinet', desk);
+      await desk.context().close();
+      await octx.close();
+    },
+  },
+  // E4. «Меня обманули»: в истории у состоявшегося перевода — сообщение в банк, отметка счёта и черновик заявления
+  report_scam: {
+    title: 'E4 «Меня обманули»', flags: ['report_scam'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      // свой перевод: 14 000 ₸ знакомому получателю из недавних проходит без вопросов и исполняется
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('recent-recipient'), { timeout: 30000 });
+      await page.locator(tid('recent-recipient')).first().click();
+      await page.fill(tid('input-amount'), '14000');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('confirm-submit'), { timeout: 60000 });
+      await page.click(tid('confirm-submit'));
+      await page.waitForSelector(tid('final-home'), { timeout: 30000 });
+      await page.click(tid('final-home'));
+      await page.click(tid('tile-history'));
+      await page.waitForSelector(tid('scammed-open'), { timeout: 60000 });
+      must((await page.$$(tid('scammed-open'))).length === 1, 'кнопка есть у заготовленной истории');
+      await shot('before');
+      await page.locator(tid('scammed-open')).first().click();
+      await page.waitForSelector(tid('scammed-ask'), { timeout: 15000 });
+      await page.click(tid('scammed-confirm'));
+      await page.waitForSelector(tid('scammed-done'), { timeout: 30000 });
+      await page.locator(tid('scammed-done')).scrollIntoViewIfNeeded();
+      await shot('after');
+      // черновик заявления — настоящий PDF на обоих языках (ссылку берём у сервера: вкладку e2e не открывает)
+      const token = await page.evaluate(() => localStorage.getItem('sabyr.token'));
+      const list = await (await page.request.get(`${BASE}/api/scam-reports`, { headers: { Authorization: `Token ${token}` } })).json();
+      must(list.items.length === 1, 'сообщение не сохранилось');
+      for (const lang of ['ru', 'kz']) {
+        const pdf = await page.request.get(`${BASE}${list.items[0].statement_url}?lang=${lang}`);
+        const body = await pdf.body();
+        must(pdf.status() === 200 && body.slice(0, 5).toString() === '%PDF-', `черновик (${lang}) не PDF`);
+      }
+      must(list.available.length === 0, 'о том же переводе можно сообщить второй раз');
+      note('сообщение сохранено, черновик заявления — PDF на русском и казахском');
+    },
+  },
+  // E5. Граф связей: в кабинете банка — счёт получателя, его отправители из истории и живая попытка клиента
+  bank_graph: {
+    title: 'E5 Граф связей', flags: ['bank_graph'],
+    async run({ page, browser, code, shot, note }) {
+      await openTransfer(page, code);
+      const desk = await deskPage(browser, '/stage/bank.html?tab=graph');
+      await desk.waitForSelector('#pane-graph:not(.hidden) #gr-svg circle[data-role="drop"]', { timeout: 30000 });
+      const before = await desk.$$eval('#gr-svg path.e', (els) => els.length);
+      must(before >= 5, `в графе мало рёбер истории: ${before}`);
+      must((await desk.$$('#gr-svg circle[data-role="victim"]')).length === 0, 'клиент в графе до перевода');
+      await shot('before', desk);
+      await op('POST', `/api/stage/${code}/call`, { on_call: true });
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('signals-note'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+      await desk.waitForSelector('#gr-svg circle[data-role="victim"]', { timeout: 30000 });   // граф обновился сам
+      await desk.waitForSelector('#gr-svg path.e.pending', { timeout: 30000 });
+      await shot('phone');
+      await page.waitForSelector(tid('trusted-pending'), { timeout: 60000 });
+      await op('POST', `/api/stage/${code}/trusted`, { decision: 'decline' });
+      await desk.waitForSelector('#gr-svg path.e.stopped', { timeout: 30000 });
+      const stopped = (await desk.textContent('#gr-stopped')).trim();
+      must(/1 500 000/.test(stopped.replace(/\u00a0/g, ' ')), `«Остановлено» в графе: ${stopped}`);
+      note(`рёбер истории: ${before}; остановлено ${stopped}`);
+      await shot('after', desk);
+      await desk.context().close();
+    },
+  },
+  // E6. Голос помощника: у реплики помощника кнопка «Прослушать», звук приходит со стенда и сам не включается
+  assistant_voice: {
+    title: 'E6 Голос помощника', flags: ['assistant_voice'],
+    async run({ page, code, shot, note }) {
+      let auto = 0;
+      page.on('response', (r) => { if (r.url().includes('/api/speech/')) auto += 1; });
+      await openTransfer(page, code);
+      await op('POST', `/api/stage/${code}/call`, { on_call: true });
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('signals-note'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('chat-assistant'), { timeout: 90000 });
+      await shot('before');
+      await page.waitForSelector(tid('chat-listen'), { timeout: 30000 });
+      await page.waitForTimeout(1500);
+      must(auto === 0, 'звук запросили без нажатия');
+      const [clip] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/api/speech/'), { timeout: 60000 }),
+        page.click(tid('chat-listen')),
+      ]);
+      // Плеер просит запись целиком (200) или кусками (206, Safari). WebKit в Playwright ответ на запрос плеера
+      // не показывает (статус 0) — поэтому ту же ссылку проверяем обычным запросом с Range, как её просит Safari.
+      const probe = await page.evaluate(async (u) => {
+        const part = await fetch(u, { headers: { Range: 'bytes=0-1' } });
+        const whole = await fetch(u);
+        return { part: part.status, range: part.headers.get('content-range') || '', type: whole.headers.get('content-type') || '',
+                 status: whole.status, size: (await whole.arrayBuffer()).byteLength };
+      }, clip.url());
+      must([0, 200, 206].includes(clip.status()), `плеер получил ${clip.status()}`);
+      must(probe.status === 200 && /audio\/mpeg/.test(probe.type), `звук: ${probe.status} ${probe.type}`);
+      must(probe.part === 206 && /^bytes 0-1\/\d+$/.test(probe.range), `нет ответа кусками для Safari: ${probe.part} ${probe.range}`);
+      must(probe.size > 8000, `слишком короткая запись: ${probe.size} байт`);
+      await page.locator(tid('chat-listen')).scrollIntoViewIfNeeded();
+      note(`mp3 ${Math.round(probe.size / 1024)} КБ, кусками (206) отдаётся`);
+      await shot('after');
+    },
+  },
+  // E7. «Сейф»: клиент задаёт сумму; перевод знакомому, который затронул бы сейф, уходит на паузу на 24 часа
+  safe: {
+    title: 'E7 «Сейф»', flags: ['safe'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      await page.click(tid('tile-safe'));
+      await page.waitForSelector(tid('safe-amount'), { timeout: 30000 });
+      await shot('before');
+      const balance = Math.round(Number((await (await page.request.get(`${BASE}/api/me`, {
+        headers: { Authorization: `Token ${await page.evaluate(() => localStorage.getItem('sabyr.token'))}` },
+      })).json()).account.balance));
+      await page.fill(tid('safe-amount'), String(balance - 10000));
+      await page.click(tid('safe-save'));
+      await page.waitForFunction((sel) => /\d/.test(document.querySelector(sel)?.textContent || ''), tid('safe-current'), { timeout: 30000 });
+      await shot('set');
+      // уменьшение — только через сутки
+      await page.fill(tid('safe-amount'), '1000');
+      await page.click(tid('safe-save'));
+      await page.waitForSelector(tid('safe-pending'), { timeout: 30000 });
+      // кнопка на мгновение выключена, пока экран сохраняет предыдущее действие, — нажимаем, пока плашка не уйдёт
+      for (let k = 0; k < 5 && await page.$(tid('safe-pending')); k++) {
+        await page.click(tid('safe-cancel-change')).catch(() => {});
+        await page.waitForSelector(tid('safe-pending'), { state: 'detached', timeout: 6000 }).catch(() => {});
+      }
+      must(!(await page.$(tid('safe-pending'))), 'отмена уменьшения сейфа не сработала');
+      await page.click(tid('back'));
+      // 14 000 ₸ знакомому получателю: без сейфа проходит сразу, с сейфом — пауза на сутки
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('recent-recipient'), { timeout: 30000 });
+      await page.locator(tid('recent-recipient')).first().click();
+      await page.fill(tid('input-amount'), '14000');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+      const first = (await reasonTexts(page))[0] || '';
+      must(/сейф/i.test(first), `первая причина не про сейф: «${first}»`);
+      const timer = (await page.textContent(tid('cooldown-timer'))).trim();
+      must(/^23:\d\d:\d\d$/.test(timer), `пауза не сутки: ${timer}`);
+      note(`пауза ${timer}; ${first.slice(0, 80)}`);
+      await page.locator(tid('cooldown-timer')).scrollIntoViewIfNeeded();
+      await shot('after');
+    },
+  },
+  // E8 + E9. Сводка схем и кнопки аналитика: кабинет банка показывает схему остановленного перевода и хранит метку
+  scheme_summary: {
+    title: 'E8 Сводка схем + E9 Кнопки аналитика', flags: ['scheme_summary', 'analyst_labels'],
+    async run({ page, browser, code, shot, note }) {
+      await stoppedTransfer(page, code);
+      const desk = await deskPage(browser, '/stage/bank.html');
+      await desk.waitForSelector('#feed .an button[data-label="confirmed"]', { timeout: 30000 });
+      await shot('before', desk);
+      await desk.click('#feed .an button[data-label="confirmed"]');
+      await desk.waitForSelector('#feed .an button.on[data-label="confirmed"]', { timeout: 15000 });
+      const sum = (await desk.textContent('#an-sum')).trim();
+      must(/подтверждено 1/.test(sum) && /100%/.test(sum), `итог меток: «${sum}»`);
+      await desk.reload();                                           // метка сохранена на сервере
+      await desk.waitForSelector('#feed .an button.on[data-label="confirmed"]', { timeout: 30000 });
+      await shot('labels', desk);
+      await desk.click('#tabs [data-tab="schemes"]');
+      await desk.waitForSelector('#pane-schemes:not(.hidden) .sc-row', { timeout: 15000 });
+      const text = (await desk.textContent('#sc-list')).replace(/\s+/g, ' ');
+      must(/остановил близкий: 1/.test(text), 'в сводке нет исхода «остановил близкий»');
+      must(/подтверждено 1/.test(text), 'метка аналитика не попала в сводку');
+      must(!/KZ\d\d/.test(text) && !/Гульнара/.test(text), 'в сводке есть номер счёта или имя');
+      note((await desk.textContent('.sc-row h3')).trim());
+      await shot('after', desk);
+      await desk.context().close();
+    },
+  },
+  // E10. SDK: «чужое приложение» из примера проверяет перевод и показывает экран паузы тремя вызовами
+  sdk: {
+    title: 'E10 SDK', flags: [],
+    async run({ page, ctx, code, shot, note }) {
+      await openTransfer(page, code);                      // сессия «на экране» — у приложения; пример входит в свою
+      const host = await ctx.newPage();
+      await host.goto(`${BASE}/sdk/example/?code=${code}`, { timeout: 60000 });
+      await host.waitForFunction(() => document.getElementById('account').value.length > 10, null, { timeout: 30000 });
+      await host.check('#call');
+      await shot('before', host);
+      await host.click('#form button');
+      await host.waitForSelector('#sabyr .sabyr[data-status="cooldown"]', { timeout: 60000 });
+      must((await host.$$('#sabyr .sabyr-reasons li')).length === 3, 'на экране паузы не три причины');
+      must(await host.isDisabled('#sabyr [data-sabyr="confirm"]'), 'подтверждение доступно во время паузы');
+      must(/\d\d:\d\d/.test(await host.textContent('#sabyr [data-sabyr="left"]')), 'нет таймера паузы');
+      await shot('pause', host);
+      await host.click('#sabyr [data-sabyr="cancel"]');
+      await host.waitForSelector('#sabyr .sabyr[data-status="cancelled"]', { timeout: 30000 });
+      const result = (await host.textContent('#result')).trim();
+      must(/остановлен/i.test(result), `итог примера: «${result}»`);
+      note(result);
+      await shot('after', host);
+      await host.close();
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

@@ -20,4 +20,6 @@ mobile/dist/
 # Личные постановки задач владельца — не для публичного репозитория
 SABYR_GOAL_*.md
 mobile/e2e/field-shots/
+mobile/e2e/chaos-shots/
 mobile/e2e/feature-shots/
+mobile/e2e/show-out/

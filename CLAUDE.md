@@ -186,6 +186,32 @@ make test-chaincode                                          # Go или Docker
   - **запасная запись** — `docs/backup/sabyr-demo.mp4` (`mobile/e2e/record_backup.js`, идёт через демо-сессию).
   Тесты: backend 178, ML 37, приложение 50.
 
+- **10.12 — функции за флагами, страховка и режиссёр показа:**
+  - **золотые теги:** `scripts/golden.sh tag|up|which` — проверенная версия с сохранёнными образами;
+    `make stage-up-golden` поднимает последнюю. Миграции после золотого тега — только добавляющие;
+  - **флаги** (`backend/flags/registry.py`, страница `/stage/flags.html`, `GET/POST /api/stage/flags`): каждая новая
+    функция выключена по умолчанию; с выключенными флагами стенд ведёт себя как золотая версия. Список и оговорки —
+    README, раздел «Новые функции за флагами». Новая функция = флаг + тесты + приёмка
+    `scripts/stage_runs.sh feature <флаг>` (три эмулированных телефона через туннель);
+  - **страховка:** сторож туннеля (`make tunnel-watch`, `scripts/tunnel_watch.py` — сам поднимает туннель и
+    переписывает QR), `make final-check`, план Б без интернета (`make stage-lan`), лимит запросов открытого стенда
+    (`backend/sabyr/ratelimit.py`, `RATE_LIMIT=0` выключает), `make stage-clean`, проверки на отказ
+    (`make stage-chaos` — после них не показывать без `make demo-reset`), раздатка (`make handout`), таймер
+    репетиции `/stage/timer.html`, казахские подписи экрана сцены (`stage/kz.js`, клавиша L) и субтитры питча
+    (`play/captions-kz.js`), слайды-ответы на вопросы жюри (`.qa` в `pitch/play/index.html`);
+  - **режиссёр показа** (флаг `stage_director`): `/stage/director.html` — окно ведущего, двенадцать сцен из
+    `docs/speech.md` (таблица `SCENES`; слова и время — `stage/show-speech.json`, собирает `scripts/show_scenes.py`),
+    `/stage/show.html` — окно проектора (слои: слайды, экран сцены, кабинет/досье, телефон получателя, запись).
+    Окна общаются через `BroadcastChannel`; запасные кадры — `mobile/public/stage/backup/scene-N.mp4`.
+    Полный показ роботом — `scripts/full_show.sh` (`SIZE=1024x768`, `NET=1`, `BACKUP=3,5`, `SAVE=1`), журнал
+    репетиций — `make rehearsal-log`. Порядок действий — `docs/final-runbook.md`;
+  - **не наступить:** трёхмерная сцена слайдов ставится на паузу, когда слайды скрыты (`SabyrScene.pause`) — без
+    этого при программной отрисовке (драйвер NVIDIA на машине владельца не работает) браузер зависает вместе
+    с зеркалом телефона; невидимые слои окна проектора — `display: none`. Шрифты отдаются с
+    `Access-Control-Allow-Origin: *` (`deploy/Caddyfile`): зеркало повторяет страницу с публичного адреса на
+    локальном экране сцены.
+  Тесты: backend 259, ML 37, приложение 54, SDK 9.
+
 ## Что осталось
 
 | Задача | Почему важно | Кто может сделать |

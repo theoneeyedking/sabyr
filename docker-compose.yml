@@ -63,6 +63,16 @@ services:
     ports:
       - "${WS_PORT:-8002}:8000"
 
+  # Речь для кнопки «Прослушать» у помощника (флаг assistant_voice): Piper, казахский и русский, без интернета.
+  # Голоса скачивает scripts/tts_voices.sh в ~/.cache/sabyr-piper. Порт наружу не публикуется — ходит только backend.
+  tts:
+    build: ./tts
+    image: sabyr-tts
+    profiles: ["voice"]
+    volumes:
+      - ${TTS_VOICES_DIR:-${HOME}/.cache/sabyr-piper}:/voices:ro
+    restart: unless-stopped
+
   ledger-gateway:
     profiles: ["ledger"]
     build: ./ledger/gateway

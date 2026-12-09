@@ -6,6 +6,7 @@ fail — показывать нельзя.
 """
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 
@@ -23,7 +24,9 @@ from ledgerclient.client import LedgerUnavailable, get_ledger
 from ledgerclient.models import LedgerOutbox
 from risk.models import RecipientPassport
 
-from .models import DemoSession
+from .models import DemoSession, Stage
+
+log = logging.getLogger(__name__)
 
 OK, WARN, FAIL = "ok", "warn", "fail"
 
@@ -136,6 +139,13 @@ def _stage() -> dict:
 
 def report() -> dict:
     checks = [_item("backend", "Backend и база данных", OK, "Отвечает"), _seed(), _redis(), _ledger(), _llm(), _stage()]
+    try:   # сторож туннеля и сервис речи; их сбой не должен ломать проверку готовности
+        from features import health_extra
+
+        stage = Stage.objects.order_by("id").first()
+        checks += health_extra.checks((stage.public_url if stage else "") or settings.STAGE_PUBLIC_URL)
+    except Exception:  # noqa: BLE001
+        log.exception("дополнительные проверки готовности не выполнены")
     worst = FAIL if any(c["status"] == FAIL for c in checks) else WARN if any(c["status"] == WARN for c in checks) else OK
     return {"status": worst, "checked_at": timezone.now().isoformat(timespec="seconds"), "checks": checks}
 

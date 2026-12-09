@@ -71,8 +71,65 @@ body.bank.embed header { display: none; }
 .acc-marks b { font-weight: 800; white-space: nowrap; }
 .acc-marks .a { color: #FFC9AE; }
 .acc-marks .b { color: var(--accent-glow); }
+.acc-marks .c { color: rgba(255,255,255,.62); }
+.acc-marks .centre span { color: rgba(255,255,255,.55); }
+.af { font-size: 1.7vh; color: rgba(255,255,255,.62); border: 1px dashed rgba(255,255,255,.28); border-radius: 99px; padding: .4vh 1vw; margin-right: 1.2vw; }
 .acc-marks span { color: rgba(255,255,255,.8); }
 .acc-marks code { font-size: 1.45vh; color: rgba(255,255,255,.5); font-family: ui-monospace, monospace; }
+/* вкладки кабинета: появляются вместе с функциями за флагами */
+.tabs { display: flex; gap: .6vw; padding: 1.6vh 3vw 0; }
+.tabs button { font: inherit; font-size: 1.9vh; font-weight: 600; color: rgba(255,255,255,.6); background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.1); border-radius: 999px; padding: .7vh 1.3vw; cursor: pointer; }
+.tabs button.on { background: #fff; color: var(--primary-deep); border-color: #fff; }
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 2vh 3vw 2.6vh; }
+.pane .panel { flex: 1; min-height: 0; padding: 2.2vh 1.6vw; gap: 1.4vh; }
+.gr-wrap { display: grid; grid-template-columns: 1fr; gap: 1.2vh; }
+.gr-svg { width: 100%; height: 52vh; display: block; }
+.gr-svg text { font-family: inherit; fill: #fff; }
+.gr-svg .lbl { font-size: 15px; font-weight: 700; }
+.gr-svg .sub { font-size: 12.5px; fill: rgba(255,255,255,.6); }
+.gr-svg .amt { font-size: 12.5px; font-weight: 700; fill: rgba(255,255,255,.82); paint-order: stroke; stroke: #0E2A3A; stroke-width: 4px; }
+.gr-svg .e { fill: none; stroke: rgba(255,255,255,.34); }
+.gr-svg .e.live { stroke: var(--accent-glow); }
+.gr-svg .e.stopped { stroke: #FF9A6B; stroke-dasharray: 9 8; }
+.gr-svg .e.pending { stroke: #F4CE7B; stroke-dasharray: 9 8; animation: gr-dash 1.2s linear infinite; }
+.gr-svg .amt.stopped { fill: #FFB48F; }
+.gr-svg .amt.pending { fill: #F4CE7B; }
+.gr-svg .n { fill: rgba(255,255,255,.1); stroke: rgba(255,255,255,.4); stroke-width: 1.5; }
+.gr-svg .n.drop { fill: #A4461C; stroke: #FFB48F; stroke-width: 2.5; }
+.gr-svg .n.victim { fill: var(--accent); stroke: var(--accent-glow); stroke-width: 2.5; }
+.gr-svg .n.flagged { stroke: #FF9A6B; stroke-width: 3; }
+@keyframes gr-dash { to { stroke-dashoffset: -34; } }
+.gr-legend { display: flex; flex-wrap: wrap; gap: .6vh 1.6vw; font-size: 1.7vh; color: rgba(255,255,255,.7); }
+.gr-legend i { display: inline-block; width: 2.2vw; height: 0; border-top: 3px solid rgba(255,255,255,.4); vertical-align: middle; margin-right: .5vw; }
+.gr-legend i.live { border-color: var(--accent-glow); }
+.gr-legend i.stopped { border-top-style: dashed; border-color: #FF9A6B; }
+.an { display: flex; gap: .5vw; flex-wrap: wrap; }
+.an button { font: inherit; font-size: 1.55vh; font-weight: 600; padding: .45em .9em; border-radius: 999px; cursor: pointer;
+  color: rgba(255,255,255,.75); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.22); }
+.an button.on[data-label="confirmed"] { background: rgba(221,107,56,.3); border-color: #FFB48F; color: #fff; }
+.an button.on[data-label="false_positive"] { background: rgba(31,168,143,.3); border-color: #8FE3D0; color: #fff; }
+.an-sum { font-size: 1.7vh; color: rgba(255,255,255,.7); }
+.sc-list { display: grid; gap: 1.2vh; overflow: auto; }
+.sc-row { display: grid; grid-template-columns: 1.1fr 1.5fr 1.5fr; gap: 1.6vw; background: rgba(255,255,255,.05); border-radius: 1.6vh; padding: 1.6vh 1.4vw; }
+.sc-row h3 { margin: 0 0 .6vh; font-size: 2.5vh; font-weight: 800; letter-spacing: -.01em; }
+.sc-row small { font-size: 1.6vh; color: rgba(255,255,255,.6); display: block; }
+.sc-row .big { font-size: 3.4vh; font-weight: 800; line-height: 1.1; }
+.sc-row ul { list-style: none; margin: .6vh 0 0; padding: 0; display: grid; gap: .5vh; font-size: 1.75vh; line-height: 1.3; }
+.sc-row li b { color: var(--accent-glow); font-weight: 700; margin-right: .5vw; }
+.sc-row .said { color: rgba(255,255,255,.82); font-style: italic; }
+.sc-out { display: flex; flex-wrap: wrap; gap: .5vh .6vw; margin-top: .8vh; }
+.sh-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2vw; }
+.sh-sum div { background: rgba(255,255,255,.06); border-radius: 1.6vh; padding: 1.4vh 1.2vw; }
+.sh-sum b { display: block; font-size: 4.6vh; line-height: 1.05; font-weight: 800; letter-spacing: -.02em; }
+.sh-sum small { font-size: 1.7vh; color: rgba(255,255,255,.6); }
+.sh-list { display: flex; flex-direction: column; gap: 1vh; overflow: hidden; min-height: 0; flex: 1; }
+.sh-row { display: grid; grid-template-columns: 1.1fr 2.2fr 1.3fr; gap: 1.4vw; background: rgba(255,255,255,.05); border-radius: 1.6vh;
+  padding: 1.4vh 1.2vw; border-left: .35vw solid rgba(255,255,255,.35); }
+.sh-row .amt { font-size: 2.8vh; font-weight: 800; }
+.sh-row small { font-size: 1.7vh; color: rgba(255,255,255,.6); }
+.sh-row .would { font-size: 2vh; font-weight: 700; color: #F4CE7B; }
+.sh-row .seen { font-size: 1.8vh; color: #8FE3D0; margin-top: .6vh; }
 .foot { padding: 0 3vw 1.6vh; font-size: 1.6vh; color: rgba(255,255,255,.4); display: flex; justify-content: space-between; gap: 2vw; }
 @media (max-width: 900px) {   /* ноутбук ведущего или телефон: всё в одну колонку, можно прокручивать */
   body.bank { height: auto; min-height: 100vh; overflow: auto; }
@@ -85,7 +142,7 @@ body.bank.embed header { display: none; }
 <body class="bank">
 <header>
   <div class="brand">Sabyr <small>кабинет банка · антифрод</small></div>
-  <div class="live-label"><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
+  <div class="live-label"><span class="af hidden" id="af"></span><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
 </header>
 
 <section class="counters">
@@ -95,9 +152,50 @@ body.bank.embed header { display: none; }
   <div class="counter hidden" id="c-clean"><small>Прошло без вопросов</small><b id="n-clean">—</b><span id="s-clean">—</span></div>
 </section>
 
-<section class="bank-grid">
+<nav class="tabs hidden" id="tabs"></nav>
+
+<section class="pane hidden" id="pane-shadow">
   <div class="panel">
-    <div class="panel-head"><h2>Лента: переводы, которые Sabyr поставил на паузу</h2><span class="muted" id="feed-note"></span></div>
+    <div class="panel-head"><h2>Теневой режим: что Sabyr сделал бы — клиент этого не видел</h2><span class="muted" id="sh-note"></span></div>
+    <div class="sh-sum">
+      <div><small>Переводов с решением Sabyr</small><b id="sh-total">0</b></div>
+      <div><small>Поставил бы на паузу</small><b id="sh-pause" style="color:#FFB48F">0</b></div>
+      <div><small>Сумма этих переводов</small><b id="sh-money" style="color:var(--accent-glow)">0 ₸</b></div>
+    </div>
+    <div class="sh-list" id="sh-list"></div>
+  </div>
+</section>
+
+<section class="pane hidden" id="pane-graph">
+  <div class="panel">
+    <div class="panel-head"><h2>Граф связей счёта <span id="gr-acc"></span></h2><span class="muted" id="gr-note"></span></div>
+    <div class="sh-sum">
+      <div><small>Отправителей на этот счёт</small><b id="gr-senders">0</b></div>
+      <div><small>Пришло и сразу ушло дальше</small><b id="gr-through" style="color:#FFB48F">0 ₸</b></div>
+      <div><small>Остановлено Sabyr</small><b id="gr-stopped" style="color:var(--accent-glow)">0 ₸</b></div>
+    </div>
+    <div class="gr-wrap">
+      <svg class="gr-svg" id="gr-svg" viewBox="0 0 1000 480" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Граф связей счёта"></svg>
+      <div class="gr-legend">
+        <span><i></i>история счёта (синтетические данные стенда)</span>
+        <span><i class="live"></i>перевод на стенде сейчас — дошёл</span>
+        <span><i class="stopped"></i>остановлен или на проверке</span>
+        <span id="gr-more"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="pane hidden" id="pane-schemes">
+  <div class="panel">
+    <div class="panel-head"><h2>Сводка схем для антифрод-отдела</h2><span class="muted" id="sc-note"></span></div>
+    <div class="sc-list" id="sc-list"></div>
+  </div>
+</section>
+
+<section class="bank-grid" id="pane-feed">
+  <div class="panel">
+    <div class="panel-head"><h2>Лента: переводы, которые Sabyr поставил на паузу</h2><span class="an-sum" id="an-sum"></span><span class="muted" id="feed-note"></span></div>
     <div class="feed" id="feed"></div>
   </div>
   <div class="panel">
@@ -189,8 +287,52 @@ function row(r) {
       ${tr ? `<div class="t-trusted">Доверенное лицо<br><b>${esc(tr.name)}</b> — ${esc(TRUSTED[tr.status] || tr.status)}${tr.at ? ` в ${time(tr.at)}` : ''}</div>` : '<div class="t-trusted">Доверенное лицо не привязано</div>'}
       ${proof}
       ${dossier}
+      ${analyst(r)}
     </div>
   </article>`;
+}
+
+// ---- кнопки аналитика (флаг analyst_labels): метка сохраняется на сервере, повторное нажатие снимает её
+function analyst(r) {
+  if (!data.labels || r.risk.level === 'low') return '';
+  const mark = data.labels.marks[r.id];
+  const btn = (label, text) => `<button type="button" data-id="${esc(r.id)}" data-label="${label}" class="${mark === label ? 'on' : ''}">${text}</button>`;
+  return `<div class="an">${btn('confirmed', 'Подтверждено')}${btn('false_positive', 'Ложное срабатывание')}</div>`;
+}
+$('feed').addEventListener('click', async (e) => {
+  const b = e.target.closest('.an button');
+  if (!b || !code) return;
+  const label = b.classList.contains('on') ? null : b.dataset.label;
+  try {
+    data.labels = await api(key, 'POST', `/api/stage/${code}/label`, { transfer_id: b.dataset.id, label });
+    render();
+  } catch (err) { $('liveText').textContent = err.message; }
+});
+
+// ---- сводка схем (флаг scheme_summary): обезличенно — без имён и номеров счетов
+const OUT = [['declined', 'остановил близкий', 'stop'], ['cancelled', 'клиент отменил сам', 'stop'], ['confirmed', 'клиент всё же перевёл', 'pass'], ['pending', 'ещё решается', 'wait']];
+const ANS = [['yes', '«Да»'], ['no', '«Нет»'], ['unsure', '«Не уверен(а)»'], ['other', 'своими словами']];
+function renderSchemes() {
+  const s = data.schemes;
+  if (!s) return;
+  $('sc-note').textContent = s.total ? `переводов с вмешательством Sabyr: ${s.total} · без имён и номеров счетов` : '';
+  $('sc-list').innerHTML = s.schemes.length ? s.schemes.map((x) => {
+    const answered = ANS.reduce((n, [k]) => n + x.answers[k], 0);
+    const marks = x.labels.confirmed + x.labels.false_positive;
+    return `<article class="sc-row">
+      <div><h3>${esc(x.title)}</h3>
+        <div class="big">${x.count}</div><small>${x.count === x.paused ? 'все — пауза' : `пауза: ${x.paused}, предупреждение: ${x.count - x.paused}`}</small>
+        <div class="sc-out">${OUT.filter(([k]) => x.outcomes[k]).map(([k, t, c]) => `<span class="tag ${c}">${t}: ${x.outcomes[k]}</span>`).join('')}</div>
+        <small style="margin-top:.8vh">остановлено на сумму ${money(Math.round(Number(x.stopped_sum)))}</small>
+        ${marks ? `<small>метки аналитика: подтверждено ${x.labels.confirmed}, ложных ${x.labels.false_positive}</small>` : ''}</div>
+      <div><small>Что показывал Sabyr — чаще всего</small>
+        <ul>${x.reasons.map((r) => `<li><b>${r.count}×</b>${esc(r.text)}</li>`).join('')}</ul></div>
+      <div><small>Что клиенты отвечали помощнику${answered ? '' : ' — ответов пока нет'}</small>
+        <ul>${ANS.filter(([k]) => x.answers[k]).map(([k, t]) => `<li><b>${x.answers[k]}×</b>${t}</li>`).join('')}
+        ${x.said.map((t) => `<li class="said">«${esc(t)}»</li>`).join('')}</ul></div>
+    </article>`;
+  }).join('')
+    : '<div class="empty"><b>Схем пока нет</b>Сводка собирается из переводов стенда, на которых Sabyr показал предупреждение или поставил паузу.</div>';
 }
 
 function account(a) {
@@ -200,11 +342,129 @@ function account(a) {
   return `<article class="acc">
     <div class="acc-num">${esc(a.account)}</div>
     <div class="acc-hash">в реестре — только хэш ${esc(a.hash.slice(0, 16))}…</div>
-    <ul class="acc-marks">${marks}${seen || '<li><b class="b">Другие банки</b><span>увидят отметку при первой же проверке перевода на этот счёт</span></li>'}</ul>
+    <ul class="acc-marks">${marks}${centre(a)}${seen || '<li><b class="b">Другие банки</b><span>увидят отметку при первой же проверке перевода на этот счёт</span></li>'}</ul>
   </article>`;
 }
 
+// Сообщения владельцев счетов «это не мои операции» (флаг recipient_guard) — только настоящие нажатия на стенде.
+const SIGN = { INBOUND_BURST: 'всплеск входящих за сутки', MANY_STRANGERS: 'незнакомые отправители', FAST_CASHOUT: 'быстрый вывод' };
+function ownerReports() {
+  return (data.recipient_reports || []).map((r) => `<article class="acc owner-report">
+    <div class="acc-num">${esc(r.account)}</div>
+    <div class="acc-hash">владелец счёта сообщил в ${time(r.at)}: «это не мои операции»</div>
+    <ul class="acc-marks"><li><b class="b">Sabyr для получателя</b><span>предупредил владельца: ${esc((r.signs || []).map((c) => SIGN[c] || c).join(', '))}`
+    + `${r.incoming_24h != null ? ` · входящих за сутки: ${Number(r.incoming_24h)}` : ''}</span></li></ul>
+  </article>`).join('');
+}
+
+// Место под отметку Антифрод-центра (флаг antifraud_adapter). Заглушка стенда отметок не выдумывает.
+const CENTRE = { clear: 'в базах центра счёта нет', attempts_base: 'счёт в базе о попытках', events_base: 'счёт в базе о событиях' };
+function centre(a) {
+  const m = data.account_marks && data.account_marks[a.hash];
+  if (!m) return '';
+  const text = m.connected ? (CENTRE[m.status] || m.status) : `не подключён — ${m.note}${m.source === 'test_stub' ? ' (тестовая заглушка)' : ''}`;
+  return `<li class="centre"><b class="c">Антифрод-центр НБ РК</b><span>${esc(text)}</span></li>`;
+}
+
+// ---- вкладки: «Лента» есть всегда, остальные — когда включён флаг функции и сервер прислал её данные
+const TABS = [['feed', 'Лента', () => true], ['graph', 'Граф связей', () => 'graph' in data], ['schemes', 'Сводка схем', () => !!data.schemes], ['shadow', 'Теневой режим', () => !!data.shadow]];
+let tab = new URLSearchParams(location.search).get('tab') || 'feed';
+function renderTabs() {
+  const open = TABS.filter(([, , has]) => has());
+  const now = open.some(([id]) => id === tab) ? tab : 'feed';   // сама `tab` остаётся: данные придут — вкладка откроется
+  $('tabs').classList.toggle('hidden', open.length < 2);
+  $('tabs').innerHTML = open.map(([id, title]) => `<button type="button" data-tab="${id}" class="${id === now ? 'on' : ''}">${title}</button>`).join('');
+  for (const [id] of TABS) $(`pane-${id}`).classList.toggle('hidden', id !== now);
+}
+$('tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderTabs(); } };
+
+// ---- теневой режим (флаг shadow_mode): решения Sabyr по переводам, которые клиент увидел как обычные
+function renderShadow() {
+  const sh = data.shadow;
+  if (!sh) return;
+  $('sh-note').textContent = sh.on ? 'включён для телефона на экране' : 'для телефона на экране выключен';
+  $('sh-total').textContent = sh.summary.total;
+  $('sh-pause').textContent = sh.summary.would_pause;
+  $('sh-money').textContent = money(Math.round(Number(sh.summary.sum)));
+  $('sh-list').innerHTML = sh.decisions.length ? sh.decisions.map((d) => `<article class="sh-row">
+      <div><small>${time(d.at)} · ${esc(d.client)} · ${esc(d.bank)}</small><div class="amt">${money(d.amount)}</div><small>получатель ${esc(d.recipient)}</small></div>
+      <div><div class="t-scheme">Похоже на схему: ${esc(d.scheme)}</div>
+        <ul class="t-reasons">${d.reasons.map((x) => `<li>${esc(x.text)}${x.rule ? '<span class="src">правило</span>' : ''}</li>`).join('')}</ul></div>
+      <div><div class="would">Sabyr ${d.would === 'pause' ? 'поставил бы на паузу' : 'показал бы предупреждение'} · риск ${d.score}</div>
+        <div class="seen">Клиент ничего не увидел: перевод оформлен как обычный</div></div>
+    </article>`).join('')
+    : '<div class="empty"><b>Решений пока нет</b>Включите теневой режим на пульте и сделайте перевод с телефона — или нажмите «Теневой прогон». Здесь появится то, что Sabyr сделал бы, не показывая клиенту.</div>';
+}
+
+// ---- граф связей (флаг bank_graph): узлы и рёбра присылает сервер, здесь только раскладка
+function renderGraph() {
+  if (!('graph' in data)) return;
+  const g = data.graph;
+  const svg = $('gr-svg');
+  if (!g) {
+    $('gr-acc').textContent = '';
+    $('gr-note').textContent = 'ждём первый телефон';
+    for (const id of ['gr-senders', 'gr-through', 'gr-stopped']) $(id).textContent = '—';
+    $('gr-more').textContent = '';
+    svg.innerHTML = '<text x="500" y="240" text-anchor="middle" class="lbl">Граф появится, когда кто-нибудь зайдёт по QR</text>';
+    return;
+  }
+  $('gr-acc').textContent = g.account;
+  $('gr-note').textContent = 'только переводы стенда · обновляется само';
+  $('gr-senders').textContent = g.totals.senders;
+  $('gr-through').textContent = money(Math.round(Math.min(Number(g.totals.in_sum), Number(g.totals.out_sum))));
+  $('gr-stopped').textContent = g.totals.stopped_count ? money(Math.round(Number(g.totals.stopped_sum))) : '0 ₸';
+  const more = [g.more_in ? `ещё отправителей: ${g.more_in}` : '', g.more_out ? `ещё получателей: ${g.more_out}` : ''].filter(Boolean).join(' · ');
+  $('gr-more').textContent = more ? `не показано — ${more}` : '';
+
+  const drop = g.nodes.find((n) => n.role === 'drop');
+  const left = g.nodes.filter((n) => n.role === 'in' || n.role === 'victim' || n.role === 'both');
+  const right = g.nodes.filter((n) => n.role === 'out');
+  left.sort((a, b) => (b.role === 'victim') - (a.role === 'victim') || a.id - b.id);
+  const pos = { [drop.id]: { x: 500, y: 240 } };
+  const column = (list, x) => list.forEach((n, i) => { pos[n.id] = { x, y: 240 + (i - (list.length - 1) / 2) * Math.min(52, 430 / Math.max(list.length, 1)) }; });
+  column(left, 190);
+  column(right, 810);
+  const w = (sum) => Math.max(1.5, Math.min(7, Math.log10(Math.max(Number(sum), 1000)) - 2.4));
+  const edges = g.edges.map((e) => {
+    const a = pos[e.from];
+    const b = pos[e.to];
+    if (!a || !b) return '';
+    const cls = e.state !== 'done' ? e.state : e.seeded ? '' : 'live';
+    const mx = (a.x + b.x) / 2;
+    const d = `M${a.x} ${a.y} C${mx} ${a.y} ${mx} ${b.y} ${b.x} ${b.y}`;
+    const tx = a.x + (b.x - a.x) * 0.3;
+    const ty = a.y + (b.y - a.y) * 0.16 - 5;
+    const label = `${money(Math.round(Number(e.sum)))}${e.count > 1 ? ` · ${e.count} пер.` : ''}${e.state === 'stopped' ? ' · остановлен' : e.state === 'pending' ? ' · на проверке' : ''}`;
+    return `<path class="e ${cls}" d="${d}" stroke-width="${w(e.sum).toFixed(1)}" data-state="${cls || 'seeded'}"/>`
+      + `<text class="amt ${cls}" x="${tx.toFixed(0)}" y="${ty.toFixed(0)}" text-anchor="middle">${esc(label)}</text>`;
+  }).join('');
+  const nodes = g.nodes.map((n) => {
+    const p = pos[n.id];
+    if (!p) return '';
+    const big = n.role === 'drop';
+    const r = big ? 34 : n.role === 'victim' ? 20 : 13;
+    const side = big ? 0 : p.x < 500 ? -1 : 1;
+    const title = big ? 'Счёт получателя' : n.role === 'victim' ? `${n.name || 'Клиент'} — клиент на экране` : n.name || n.account;
+    const subline = `${n.account} · ${n.bank}${n.flagged ? ' · отмечен в журнале' : ''}`;
+    const anchor = big ? 'middle' : side < 0 ? 'end' : 'start';
+    const lx = big ? p.x : p.x + side * (r + 10);
+    const ly = big ? p.y + r + 22 : p.y - 2;
+    return `<circle class="n ${n.role}${n.flagged ? ' flagged' : ''}" cx="${p.x}" cy="${p.y.toFixed(0)}" r="${r}" data-role="${n.role}"/>`
+      + `<text class="lbl" x="${lx}" y="${ly.toFixed(0)}" text-anchor="${anchor}">${esc(title)}</text>`
+      + `<text class="sub" x="${lx}" y="${(ly + 16).toFixed(0)}" text-anchor="${anchor}">${esc(subline)}</text>`;
+  }).join('');
+  svg.innerHTML = `<text class="sub" x="190" y="18" text-anchor="middle">КТО ПЕРЕВОДИЛ</text><text class="sub" x="810" y="18" text-anchor="middle">КУДА УШЛО ДАЛЬШЕ</text>${edges}${nodes}`;
+}
+
 function render() {
+  renderTabs();
+  renderShadow();
+  renderGraph();
+  renderSchemes();
+  $('an-sum').textContent = data.labels && (data.labels.summary.confirmed + data.labels.summary.false_positive)
+    ? `метки аналитика: подтверждено ${data.labels.summary.confirmed}, ложных ${data.labels.summary.false_positive}`
+      + ` · точность срабатываний ${data.labels.summary.precision}%` : '';
   const c = data.counters;
   const saved = Math.round(Number(c.saved));
   // с флагом no_questions_rate «Проверено» считает все переводы стенда — то же число, что в доле «без вопросов»
@@ -225,11 +485,15 @@ function render() {
     $('s-clean').textContent = nq.checked ? `${nq.passed} из ${nq.checked} переводов стенда — сразу, без паузы` : 'переводов пока не было';
   }
 
+  const af = data.antifraud;
+  $('af').classList.toggle('hidden', !af);
+  if (af) $('af').textContent = af.connected ? `Антифрод-центр: подключён (${af.adapter})` : `Антифрод-центр: не подключён — ${af.note}${af.adapter === 'test_stub' ? ' (тестовая заглушка)' : ''}`;
+
   $('feed').innerHTML = data.feed.length ? data.feed.map(row).join('')
     : '<div class="empty"><b>Пока тихо</b>Лента заполнится, как только кто-нибудь из зала начнёт перевод. Здесь нет заготовленных строк — только то, что происходит на стенде сейчас.</div>';
   $('feed-note').textContent = data.feed_total > data.feed.length ? `последние ${data.feed.length} из ${data.feed_total}` : data.feed_total ? `всего: ${data.feed_total}` : '';
-  $('accounts').innerHTML = data.accounts.length ? data.accounts.map(account).join('')
-    : '<div class="empty" style="font-size:2.1vh">Счёт попадает сюда, когда доверенное лицо отклоняет перевод или клиент сообщает о мошенничестве. Отметку видят все банки консорциума.</div>';
+  $('accounts').innerHTML = ownerReports() + (data.accounts.length ? data.accounts.map(account).join('')
+    : data.recipient_reports && data.recipient_reports.length ? '' : '<div class="empty" style="font-size:2.1vh">Счёт попадает сюда, когда доверенное лицо отклоняет перевод или клиент сообщает о мошенничестве. Отметку видят все банки консорциума.</div>');
   $('acc-note').textContent = data.accounts.length ? `счетов: ${data.accounts.length}` : '';
   known = new Set(data.feed.map((r) => r.id));
   first = false;

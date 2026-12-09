@@ -126,8 +126,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             .catch(() => null).then(() => setDevice(SabyrSignals.getSignals()));
         }
       } else {
-        saveStage({ role: 'trusted', code: link.code, key: link.key, sessionId: 0, recipient: '' });
-        await switchTrusted(link.code, link.key, base, uiLang);
+        saveStage({ role: 'trusted', code: link.code, key: link.key, sessionId: 0, recipient: '', persona: link.persona });
+        await switchTrusted(link.code, link.key, base, uiLang, link.persona);
       }
       return true;
     } catch (e) {
@@ -137,18 +137,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
 
   /** Телефон ведущего: войти доверенным лицом выбранной на пульте сессии (или ждать, если её нет). */
-  async function switchTrusted(code: string, key: string, base: string, uiLang: Lang): Promise<void> {
+  async function switchTrusted(code: string, key: string, base: string, uiLang: Lang, persona?: 'recipient'): Promise<void> {
     try {
-      const res = await createApi({ baseUrl: base, token: null, lang: uiLang }).stageTrustedLogin(code, key);
+      const anon = createApi({ baseUrl: base, token: null, lang: uiLang });
+      // E3: тот же телефон ведущего может войти владельцем счёта-получателя вместо доверенного лица
+      const res = await (persona === 'recipient' ? anon.stageRecipientLogin(code, key) : anon.stageTrustedLogin(code, key));
       setToken(res.token);
       setClient(res.client);
-      saveStage({ role: 'trusted', code, key, sessionId: res.session_id, recipient: '' });
+      saveStage({ role: 'trusted', code, key, sessionId: res.session_id, recipient: '', persona });
       void AsyncStorage.setItem(KEYS.token, res.token).catch(() => {});
     } catch (e) {
       if (e instanceof ApiError && e.code === 'no_session') {
         setToken(null);
         setClient(null);
-        saveStage({ role: 'trusted', code, key, sessionId: 0, recipient: '' });
+        saveStage({ role: 'trusted', code, key, sessionId: 0, recipient: '', persona });
         return;
       }
       throw e;
@@ -261,6 +263,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Живое демо: события с сервера по WebSocket, при обрыве — переподключение и опрос.
   const stageRole = stage?.role;
+  const stagePersona = stage?.persona;
   const stageCode = stage?.code;
   const stageKey = stage?.key;
   const stageSessionId = stage?.sessionId ?? 0;
@@ -286,9 +289,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const onTrustedState = (pinnedId: number | null) => {
       if (pinnedId === null) {
-        if (stageSessionId !== 0) void switchTrusted(stageCode, stageKey ?? '', apiUrl, lang).catch(() => {});
+        if (stageSessionId !== 0) void switchTrusted(stageCode, stageKey ?? '', apiUrl, lang, stagePersona).catch(() => {});
       } else if (pinnedId !== stageSessionId) {
-        void switchTrusted(stageCode, stageKey ?? '', apiUrl, lang).catch(() => {});
+        void switchTrusted(stageCode, stageKey ?? '', apiUrl, lang, stagePersona).catch(() => {});
       } else {
         setStageTick((x) => x + 1);
       }
@@ -344,7 +347,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const s = await createApi({ baseUrl: apiUrl, token, lang }).demoSession();
           setDemo((d) => (d.onCall === s.on_call ? d : { ...d, onCall: s.on_call }));
         } else {
-          await switchTrusted(stageCode, stageKey ?? '', apiUrl, lang);
+          await switchTrusted(stageCode, stageKey ?? '', apiUrl, lang, stagePersona);
         }
       } catch (e) {
         if (stageRole === 'client' && e instanceof ApiError && (e.status === 404 || e.status === 401)) endStage();
@@ -363,7 +366,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     // switchTrusted — функция компонента без состояния, в зависимостях не нужна
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stageRole, stageCode, stageKey, stageSessionId, token, apiUrl, lang, endStage]);
+  }, [stageRole, stagePersona, stageCode, stageKey, stageSessionId, token, apiUrl, lang, endStage]);
 
   // Флаги новых функций: при входе, смене сервера и возврате в приложение; на сцене сервер присылает их сам.
   // 404 — стенд без флагов, всё выключено. Сбой сети флаги не трогает: иначе функция пропала бы посреди показа.

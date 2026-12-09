@@ -310,6 +310,58 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/recipient-guard:
+    get:
+      operationId: recipient_guard_retrieve
+      description: 'Предупреждение владельцу счёта по тем же правилам, что и причины
+        риска: всплеск входящих на новый счёт, незнакомые отправители, быстрый вывод.
+        `show` — показывать ли карточку; `source` всегда `rules` — языковая модель
+        не участвует.'
+      summary: 'Sabyr для получателя: похож ли мой счёт на транзитный (флаг recipient_guard)'
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/recipient-guard/report:
+    post:
+      operationId: recipient_guard_report_create
+      description: Сохраняет сообщение владельца счёта для банка. Наружу ничего не
+        отправляется; повторный вызов новой записи не создаёт.
+      summary: «Это не мои операции» — сообщить в банк (флаг recipient_guard)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/recipients/{account_number}/passport:
     get:
       operationId: recipients_passport_retrieve
@@ -334,6 +386,184 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Passport'
+          description: ''
+  /api/safe:
+    get:
+      operationId: safe_retrieve
+      summary: Мой «Сейф» (флаг safe)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: safe_update
+      description: '`{amount}` — сумма, которую нельзя перевести без паузы 24 часа
+        и доверенного лица. Увеличение действует сразу, уменьшение и обнуление — через
+        24 часа (`pending`).'
+      summary: Задать сумму «Сейфа» (флаг safe)
+      tags:
+      - features
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    delete:
+      operationId: safe_destroy
+      summary: Отменить отложенное уменьшение «Сейфа» (флаг safe)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/scam-reports:
+    get:
+      operationId: scam_reports_retrieve
+      description: '`items` — отправленные сообщения со ссылкой на черновик; `available`
+        — переводы, о которых ещё можно сообщить. В демо-сессии заготовленная история
+        в `available` не попадает.'
+      summary: Мои сообщения «Меня обманули» (флаг report_scam)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/scenario:
+    get:
+      operationId: scenario_retrieve
+      description: '`kind`: `fake_shop` или null. Для `fake_shop` — сумма предоплаты
+        и счёт получателя для формы перевода. Оценка риска от сценария не зависит.'
+      summary: Сценарий демо-сессии, выбранный с пульта (флаг fake_shop)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/speech/{token}:
+    get:
+      operationId: speech_retrieve
+      description: 'Звук по подписанной ссылке: синтезируется сервисом стенда при
+        первом обращении, затем отдаётся из базы. Текст во внешние сервисы не уходит.'
+      summary: Озвученная реплика помощника (флаг assistant_voice)
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - features
+      responses:
+        '200':
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/stage/{code}:
     get:
@@ -479,6 +709,49 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/{code}/label:
+    post:
+      operationId: stage_label_create
+      description: 'Метка сохраняется для дообучения модели и счётчика ложных срабатываний;
+        `label: null` снимает её. Только переводы демо-сессий этой сцены, на которых
+        Sabyr вмешался.'
+      summary: 'Метка аналитика у перевода: подтверждено или ложное срабатывание (флаг
+        analyst_labels)'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageLabelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageLabelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageLabelRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}/pin:
     post:
       operationId: stage_pin_create
@@ -511,6 +784,33 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/{code}/recipient-login:
+    get:
+      operationId: stage_recipient_login_retrieve
+      summary: Вход владельцем счёта-получателя выбранной сессии (флаг recipient_guard)
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}/reset:
     post:
       operationId: stage_reset_create
@@ -523,6 +823,40 @@ paths:
         required: true
       tags:
       - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/scenario:
+    post:
+      operationId: stage_scenario_create
+      description: '`kind`: `fake_shop` — звонка нет, телефон получает сумму предоплаты;
+        пустая строка — вернуть основной сценарий.'
+      summary: 'Сценарий сессии «на экране»: «Фейковый магазин» (флаг fake_shop)'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageScenarioRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageScenarioRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageScenarioRequest'
+        required: true
       responses:
         '200':
           content:
@@ -588,6 +922,64 @@ paths:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/StageSettingsRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/shadow:
+    post:
+      operationId: stage_shadow_create
+      description: Включён — переводы добровольца оцениваются как обычно, но проходят
+        без предупреждения; решение Sabyr видно только в кабинете банка.
+      summary: Теневой режим для сессии «на экране» (флаг shadow_mode)
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageShadowRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageShadowRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageShadowRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/shadow-run:
+    post:
+      operationId: stage_shadow_run_create
+      description: 'Стенд сам проводит проверку перевода сессии «на экране» в теневом
+        режиме: оценка та же, клиенту ничего не показано, решение — в журнале теневого
+        режима кабинета банка.'
+      summary: 'Теневой прогон: перевод героини на счёт мошенника в теневом режиме
+        (флаг shadow_mode)'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
       responses:
         '200':
           content:
@@ -749,6 +1141,74 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/heartbeat:
+    get:
+      operationId: stage_heartbeat_retrieve
+      summary: Отметка служебного процесса стенда (сторож туннеля)
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: stage_heartbeat_create
+      summary: Отметка служебного процесса стенда (сторож туннеля)
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageHeartbeat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageHeartbeat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageHeartbeat'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/statements/{token}:
+    get:
+      operationId: statements_retrieve
+      description: Открывается по подписанной ссылке из ответа «Меня обманули»; ссылка
+        живёт 15 минут и ведёт только к одному документу. `?lang=kz` — на казахском.
+      summary: Черновик заявления в полицию, PDF (флаг report_scam)
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - features
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/transfers/{transfer_id}:
     get:
       operationId: transfers_retrieve
@@ -770,6 +1230,108 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TransferState'
+          description: ''
+  /api/transfers/{transfer_id}/next-steps:
+    get:
+      operationId: transfers_next_steps_retrieve
+      description: 'Шаблонная подсказка по своему переводу, на котором Sabyr показал
+        предупреждение или паузу: шкала из четырёх шагов схемы, текущий шаг и фраза,
+        которую мошенник скажет следующей. `source` всегда `template` — языковая модель
+        не участвует.'
+      summary: '«Что вам скажут дальше»: шаги схемы и следующая фраза мошенника (флаг
+        next_steps)'
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/transfers/{transfer_id}/scammed:
+    post:
+      operationId: transfers_scammed_create
+      description: Только свой исполненный перевод не старше 30 дней. Счёт получателя
+        помечается в журнале, в ответе — ссылка на черновик заявления в полицию (PDF,
+        живёт 15 минут). Наружу ничего не отправляется. Повторный вызов возвращает
+        ту же запись.
+      summary: '«Меня обманули»: сообщить о состоявшемся переводе (флаг report_scam)'
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/transfers/{transfer_id}/speech:
+    get:
+      operationId: transfers_speech_retrieve
+      description: '`available: false` — сервис синтеза речи не поднят, кнопки «Прослушать»
+        нет. `items[].n` — номер реплики помощника по порядку, `url` — подписанная
+        ссылка на звук (30 минут).'
+      summary: Ссылки на озвучку реплик помощника (флаг assistant_voice)
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/transfers/check:
     post:
@@ -1244,6 +1806,14 @@ components:
             additionalProperties: {}
       required:
       - items
+    LabelEnum:
+      enum:
+      - confirmed
+      - false_positive
+      type: string
+      description: |-
+        * `confirmed` - confirmed
+        * `false_positive` - false_positive
     LangEnum:
       enum:
       - kz
@@ -1302,6 +1872,9 @@ components:
       required:
       - client
       - token
+    NullEnum:
+      enum:
+      - null
     Passport:
       type: object
       properties:
@@ -1497,6 +2070,31 @@ components:
           type: boolean
       required:
       - enabled
+    StageHeartbeat:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 32
+        detail:
+          type: object
+          additionalProperties: {}
+      required:
+      - name
+    StageLabelRequest:
+      type: object
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        label:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/LabelEnum'
+          - $ref: '#/components/schemas/NullEnum'
+      required:
+      - label
+      - transfer_id
     StagePinRequest:
       type: object
       properties:
@@ -1504,6 +2102,13 @@ components:
           type: integer
       required:
       - session_id
+    StageScenarioRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+      required:
+      - kind
     StageSettingsRequest:
       type: object
       properties:
@@ -1520,6 +2125,13 @@ components:
           $ref: '#/components/schemas/ViewEnum'
         sound:
           type: boolean
+    StageShadowRequest:
+      type: object
+      properties:
+        'on':
+          type: boolean
+      required:
+      - 'on'
     StageTrustedRequest:
       type: object
       properties:

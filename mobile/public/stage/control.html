@@ -35,6 +35,15 @@
         <span class="note">Колл-центр банка отвечает приложению (точка интеграции с банком, на стенде — этот переключатель):</span>
         <div class="seg" id="callcenter"><button type="button" data-cc="0">Банк не звонит</button><button type="button" data-cc="1">Звонит банк</button></div>
       </div>
+      <div class="row hidden" id="shadow-row">
+        <button class="btn soft" id="shadow" type="button" disabled>🌒 Теневой режим для телефона на экране</button>
+        <button class="btn soft" id="shadow-run" type="button" disabled>Теневой прогон</button>
+        <span class="note" id="shadow-note">Sabyr считает и записывает, клиент ничего не видит. Журнал — в кабинете банка.</span>
+      </div>
+      <div class="row hidden" id="scenario-row">
+        <button class="btn soft" id="fake-shop" type="button" disabled>🛒 Сценарий «Фейковый магазин»</button>
+        <span class="note">Звонка нет, предоплата 45 000 ₸ на тот же счёт. Оценка риска та же — ловит модель получателя.</span>
+      </div>
       <button class="btn big soft" id="second-act" disabled>Акт 2: Банк Б переводит на тот же счёт</button>
       <div class="note" id="hint">Ждём, пока доброволец войдёт по QR-коду с экрана сцены.</div>
       <div class="row" style="justify-content:space-between">
@@ -61,6 +70,7 @@
           <button class="btn soft" id="copy-join">Скопировать ссылку добровольца</button>
           <a class="btn soft" id="open-health" target="_blank" rel="noopener">Готовность стенда</a>
           <a class="btn soft" id="open-flags" target="_blank" rel="noopener">Флаги функций</a>
+          <a class="btn soft" id="open-director" target="_blank" rel="noopener">Режиссёр показа</a>
         </div>
         <code id="join-url"></code>
         <div class="err hidden" id="local-warning">QR ведёт на localhost — телефоны в зале его не откроют. Откройте пульт и
@@ -79,6 +89,14 @@
           В QR зашит ключ ведущего — не показывайте его залу.</div>
         <button class="btn soft" id="show-trusted-qr">Показать QR</button>
         <div class="qr-small hidden" id="trusted-qr"></div>
+        <div class="hidden" id="recipient-box">
+          <strong>Тот же телефон — владелец счёта-получателя</strong>
+          <div class="note">Флаг «Sabyr для получателя»: телефон входит как владелец счёта, на который переводит
+            доброволец (синтетический Ерлан, 23 года), и видит предупреждение об ответственности. Чтобы вернуться
+            к доверенному лицу — отсканируйте верхний QR ещё раз.</div>
+          <button class="btn soft" id="show-recipient-qr">Показать QR</button>
+          <div class="qr-small hidden" id="recipient-qr"></div>
+        </div>
         <strong>Телефон команды с приложением — настоящий звонок</strong>
         <div class="note">Android с установленным APK: «Сбросить демо», затем отсканировать этот QR камерой телефона
           (или ввести код <code id="stage-code"></code> в демо-меню приложения). Когда «мошенник» позвонит на этот
@@ -145,6 +163,9 @@ async function act(method, path, body, btn) {
 $('call').onclick = () => act('POST', '/call', { on_call: !state.pinned.on_call }, $('call'));
 $('decline').onclick = () => act('POST', '/trusted', { decision: 'decline' }, $('decline'));
 $('approve').onclick = () => act('POST', '/trusted', { decision: 'approve' }, $('approve'));
+$('shadow').onclick = () => act('POST', '/shadow', { on: !$('shadow').classList.contains('on') });
+$('shadow-run').onclick = () => act('POST', '/shadow-run', undefined, $('shadow-run'));
+$('fake-shop').onclick = () => act('POST', '/scenario', { kind: $('fake-shop').classList.contains('on') ? '' : 'fake_shop' });
 $('second-act').onclick = () => act('POST', '/second-act', undefined, $('second-act'));
 $('reset').onclick = () => { if (confirm('Сбросить демо? Все текущие сессии закончатся.')) act('POST', '/reset', undefined, $('reset')); };
 $('lang').onchange = (e) => act('POST', '/settings', { lang: e.target.value });
@@ -159,6 +180,11 @@ $('show-trusted-qr').onclick = () => {
   const box = $('trusted-qr');
   const url = `${appBase(state)}/demo/${state.code}/trusted#key=${encodeURIComponent(key)}`;
   box.innerHTML = qrSvg(url);
+  box.classList.toggle('hidden');
+};
+$('show-recipient-qr').onclick = () => {
+  const box = $('recipient-qr');
+  box.innerHTML = qrSvg(`${appBase(state)}/demo/${state.code}/recipient#key=${encodeURIComponent(key)}`);
   box.classList.toggle('hidden');
 };
 $('show-app-qr').onclick = () => {
@@ -184,10 +210,21 @@ function render() {
   $('open-bank').href = `bank.html${location.search}`;
   const flagsOn = Object.values(state.flags || {}).filter(Boolean).length;
   $('open-flags').href = `flags.html${location.search}`;
+  $('open-director').href = `director.html${location.search}`;
   $('open-flags').textContent = flagsOn ? `Флаги функций · включено ${flagsOn}` : 'Флаги функций';
   for (const b of $('view').children) b.classList.toggle('on', b.dataset.view === (state.view || 'scene'));
   $('sound').textContent = state.sound ? 'Звуки на сцене: вкл' : 'Звуки на сцене: выкл';
   $('lang').value = state.lang;
+  $('recipient-box').classList.toggle('hidden', !state.recipient_guard);
+  $('shadow-row').classList.toggle('hidden', !state.shadow);
+  $('shadow').disabled = $('shadow-run').disabled = !state.pinned;
+  $('shadow').classList.toggle('on', !!state.shadow?.on);
+  $('shadow').textContent = state.shadow?.on ? '🌒 Теневой режим включён — выключить' : '🌒 Теневой режим для телефона на экране';
+  if (state.shadow) $('shadow-note').textContent = `Sabyr считает и записывает, клиент ничего не видит. Решений в журнале: ${state.shadow.decisions}.`;
+  $('scenario-row').classList.toggle('hidden', !state.scenario);
+  $('fake-shop').disabled = !state.pinned || !!state.pinned.on_call || !!state.pinned.device?.on_call;
+  $('fake-shop').classList.toggle('on', state.scenario?.kind === 'fake_shop');
+  $('fake-shop').textContent = state.scenario?.kind === 'fake_shop' ? '🛒 «Фейковый магазин» включён — вернуть основной сценарий' : '🛒 Сценарий «Фейковый магазин»';
   $('callcenter-row').classList.toggle('hidden', !state.callcenter);
   for (const b of $('callcenter').children) b.classList.toggle('on', (b.dataset.cc === '1') === !!state.callcenter?.bank_calling);
 

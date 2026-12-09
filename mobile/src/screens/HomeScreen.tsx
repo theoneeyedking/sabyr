@@ -5,6 +5,7 @@ import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'r
 
 import { LangSwitch } from '../components/LangSwitch';
 import { Logo } from '../components/Logo';
+import { RecipientGuardCard } from '../components/RecipientGuard';
 import { Icon, type IconName } from '../components/Icon';
 import { Breathing, PressableScale, Reveal, useSvgId } from '../components/Motion';
 import { Divider, IconBadge, Screen } from '../components/ui';
@@ -89,6 +90,8 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
         </Reveal>
       ) : null}
 
+      <RecipientGuardCard active={!!flags.recipient_guard && focused} />
+
       <Reveal index={1}>
         <View style={styles.balanceCard}>
           <CardArt />
@@ -172,6 +175,15 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
             icon="users" title={t('home.trusted')} hint={pending > 0 ? t('home.trustedPending') : client.trusted_contact ? t('home.trustedHint') : t('home.trustedNone')}
             badge={pending} testID="tile-trusted" onPress={() => navigation.navigate('Trusted')}
           />
+          {flags.safe ? (
+            <>
+              <Divider />
+              <Tile
+                icon="lock" title={t('home.safe')} hint={t('home.safeHint')} testID="tile-safe"
+                onPress={() => navigation.navigate('Safe')}
+              />
+            </>
+          ) : null}
         </View>
       </Reveal>
 

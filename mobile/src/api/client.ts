@@ -109,6 +109,10 @@ export function createApi(cfg: ApiConfig) {
     /** Звонит ли клиенту банк прямо сейчас — ответ колл-центра (флаг call_banner). */
     callCenterStatus: () =>
       request<{ bank_calling: boolean; source: 'stage_control' | 'not_connected' }>(cfg, 'GET', '/api/callcenter/status'),
+    /** «Что вам скажут дальше» — шаги схемы и следующая фраза мошенника (флаг next_steps). */
+    nextSteps: (transferId: string) => request<NextSteps>(cfg, 'GET', `/api/transfers/${encodeURIComponent(transferId)}/next-steps`),
+    /** Сценарий демо-сессии, выбранный с пульта (флаг fake_shop). */
+    scenario: () => request<{ kind: 'fake_shop' | null; amount?: string; recipient?: string }>(cfg, 'GET', '/api/scenario'),
     // живое демо на сцене
     joinDemo: (code: string, deviceId: string) =>
       request<DemoJoin>(cfg, 'POST', `/api/demo/${encodeURIComponent(code)}/join`, { device_id: deviceId }),
@@ -119,6 +123,26 @@ export function createApi(cfg: ApiConfig) {
     stageTrustedLogin: (code: string, key: string) =>
       request<{ token: string; client: Client; session_id: number }>(
         cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/trusted-login`, undefined, { 'X-Stage-Key': key }),
+    /** Телефон ведущего входит владельцем счёта-получателя выбранной сессии (флаг recipient_guard). */
+    stageRecipientLogin: (code: string, key: string) =>
+      request<{ token: string; client: Client; session_id: number }>(
+        cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/recipient-login`, undefined, { 'X-Stage-Key': key }),
+    /** «Сейф» (флаг safe): сумма, которую нельзя перевести без паузы 24 часа и доверенного лица. */
+    safe: () => request<SafeState>(cfg, 'GET', '/api/safe'),
+    safeSet: (amount: number) => request<SafeState>(cfg, 'PUT', '/api/safe', { amount: String(amount) }),
+    safeCancel: () => request<SafeState>(cfg, 'DELETE', '/api/safe'),
+    /** Ссылки на озвучку реплик помощника (флаг assistant_voice); `available: false` — сервиса речи нет. */
+    voiceLinks: (transferId: string) =>
+      request<{ available: boolean; items: { n: number; url: string }[] }>(
+        cfg, 'GET', `/api/transfers/${encodeURIComponent(transferId)}/speech`),
+    /** «Меня обманули»: сообщить о состоявшемся переводе (флаг report_scam). Повтор возвращает ту же запись. */
+    scamReport: (transferId: string) =>
+      request<ScamReport>(cfg, 'POST', `/api/transfers/${encodeURIComponent(transferId)}/scammed`),
+    /** Отправленные сообщения и переводы, о которых ещё можно сообщить (решает сервер). */
+    scamReports: () => request<{ items: ScamReport[]; available: string[] }>(cfg, 'GET', '/api/scam-reports'),
+    /** Sabyr для получателя: похож ли мой счёт на транзитный (флаг recipient_guard). */
+    recipientGuard: () => request<RecipientGuard>(cfg, 'GET', '/api/recipient-guard'),
+    recipientGuardReport: () => request<RecipientGuard>(cfg, 'POST', '/api/recipient-guard/report'),
     assistant: (transferId: string, text?: string) =>
       request<AssistantResponse>(cfg, 'POST', '/api/assistant/message',
         text ? { transfer_id: transferId, text } : { transfer_id: transferId }),
@@ -126,3 +150,35 @@ export function createApi(cfg: ApiConfig) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** «Сейф»: действующая сумма и отложенное уменьшение (вступает в силу через сутки). */
+export type SafeState = {
+  amount: string | null;
+  pending: { amount: string; effective_at: string } | null;
+  balance: string | null;
+  pause_hours: number;
+  change_hours: number;
+};
+
+/** Сообщение «Меня обманули»: когда отправлено и ссылка на черновик заявления (живёт 15 минут). */
+export type ScamReport = { transfer_id: string; reported_at: string; statement_url: string; account_marked?: boolean };
+
+/** Предупреждение владельцу счёта, похожего на транзитный (правила, без языковой модели). */
+export type RecipientGuard = {
+  show: boolean;
+  signs?: { code: string; text: string }[];
+  incoming_24h?: number;
+  senders?: number;
+  reported_at?: string | null;
+};
+
+/** Подсказка «Что вам скажут дальше» (шаблон, без языковой модели). */
+export type NextSteps = {
+  scheme: string;
+  scheme_title: string;
+  step: number;
+  total: number;
+  steps: { n: number; text: string; state: 'done' | 'now' | 'next' }[];
+  next_phrase: string;
+  source: 'template';
+};

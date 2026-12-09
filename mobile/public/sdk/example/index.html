@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Чужое приложение + Sabyr SDK</title>
+<style>
+  body { font: 16px/1.45 system-ui, sans-serif; background: #F3F5F8; margin: 0; padding: 24px; color: #14181F; }
+  main { max-width: 440px; margin: 0 auto; display: grid; gap: 14px; }
+  form { background: #fff; border-radius: 20px; padding: 20px; display: grid; gap: 10px; }
+  input, button { font: inherit; min-height: 48px; border-radius: 14px; border: 1px solid #D2D6DC; padding: 0 14px; }
+  form button { background: #5B2EE5; color: #fff; border: 0; font-weight: 600; }
+  small { color: #5A606A; }
+</style>
+<main>
+  <h1>«Мой банк»</h1>
+  <small>Условное чужое приложение. Всё, что связано с Sabyr, — в двадцати строках скрипта ниже.
+    Откройте с кодом сцены: <code>?code=…</code> (страница входит в отдельную демо-сессию стенда).</small>
+  <form id="form">
+    <label>Счёт получателя <input id="account" required></label>
+    <label>Сумма, ₸ <input id="amount" inputmode="numeric" value="1500000" required></label>
+    <label><input type="checkbox" id="call" style="min-height:auto"> я сейчас говорю по телефону</label>
+    <button>Перевести</button>
+  </form>
+  <div id="sabyr"></div>
+  <p id="result" role="status"></p>
+</main>
+<script type="module">
+import { createSabyr } from '../sabyr-sdk.js';
+const $ = (id) => document.getElementById(id);
+// токен клиента: в банке его даёт мобильный банк, на стенде — вход в демо-сессию по коду сцены
+const code = new URLSearchParams(location.search).get('code');
+if (!code) $('result').textContent = 'Откройте пример с кодом сцены: /sdk/example/?code=<код>';
+const join = await (await fetch(`/api/demo/${code}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"device_id":"sdk-example"}' })).json();
+$('account').value = join.recipient ?? '';
+const sabyr = createSabyr({ baseUrl: location.origin, token: join.token, lang: 'ru' });
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  $('result').textContent = '';
+  e.submitter.disabled = true;   // пока идёт проверка и пауза — второй перевод не начинаем
+  try {
+    const signals = sabyr.collectSignals({ onCall: $('call').checked });                                   // 1. сигналы
+    const check = await sabyr.checkTransfer({ recipientAccount: $('account').value, amount: $('amount').value, signals }); // 2. проверка
+    const outcome = await sabyr.showPause(check, { container: $('sabyr') });                               // 3. экран паузы
+    $('result').textContent = outcome === 'confirmed' ? 'Банк исполняет перевод.' : 'Перевод остановлен, деньги на счёте.';
+  } catch (err) {
+    $('result').textContent = `Sabyr недоступен (${err.code}) — банк решает сам, как поступить с переводом.`;
+  } finally { e.submitter.disabled = false; }
+};
+</script>
+</html>

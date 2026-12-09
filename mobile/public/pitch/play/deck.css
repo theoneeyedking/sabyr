@@ -237,6 +237,7 @@ body.idle .ctl, body.idle #pos { opacity: 0; }
 #nav-prev { left: 14px; top: 50%; translate: 0 -50%; }
 #nav-next { right: 14px; top: 50%; translate: 0 -50%; }
 #cap-toggle { right: 14px; top: 14px; }
+#cap-lang { right: 176px; top: 14px; }
 #fs-toggle { right: 86px; top: 14px; }
 #back { left: 14px; top: 14px; text-decoration: none; }
 #pos { position: absolute; left: 14px; bottom: 14px; font-size: 13px; font-weight: 600; color: var(--faint); transition: opacity 0.3s ease; font-variant-numeric: tabular-nums; }
@@ -249,7 +250,7 @@ body.audience.portrait #rotate { display: block; position: fixed; left: 0; right
 
 /* ---------- фильм: старт, плеер, финал ---------- */
 #to-film { left: 86px; top: 14px; text-decoration: none; }
-body.film #nav-prev, body.film #nav-next, body.film #hint, body.film #pos, body.film #progress, body.film #cap-toggle,
+body.film #nav-prev, body.film #nav-next, body.film #hint, body.film #pos, body.film #progress, body.film #cap-toggle, body.film #cap-lang,
 body.film #fs-toggle, body.film #to-film { display: none; }
 body.manual #start, body.manual #end, body.manual #player, body.manual #novoice { display: none; }
 body.film #catch { cursor: pointer; }
@@ -411,6 +412,8 @@ body.presenter #pres { display: block; max-width: 940px; margin: 0 auto; padding
 #qa { margin-top: 20px; display: grid; gap: 12px; }
 #qa details { padding: 14px 18px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
 #qa summary { cursor: pointer; font-size: 18px; font-weight: 600; }
+.qa-show { font: inherit; font-size: 14px; font-weight: 600; margin-left: 8px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--em); cursor: pointer; }
+.slide.qa h2 { font-size: 78px; }
 #qa p { margin: 10px 0 0; font-size: 16px; line-height: 1.5; color: var(--sub); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -460,3 +463,15 @@ body.tall .threats { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px
 body.tall .threats div { grid-template-columns: 1fr; gap: 2px; padding: 10px 20px; align-content: start; }
 body.tall .threats b { font-size: 26px; }
 body.tall .threats span { font-size: 23px; }
+
+/* «Что уже есть» — четыре меры в ряд */
+.exists.four { grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 48px; }
+.exists.four .panel { min-height: 400px; padding: 30px 28px; }
+.exists.four h3 { font-size: 36px; }
+.exists.four .who { font-size: 23px; line-height: 1.28; }
+.exists.four .gap { font-size: 27px; }
+body.tall .exists.four { grid-template-columns: 1fr 1fr; }
+
+/* слайд внутри экрана режиссёра (?bare): только содержимое */
+body.bare .ctl, body.bare #hint, body.bare #pos, body.bare #progress, body.bare #cap { display: none !important; }
+#s-live .lead { margin-top: 48px; font-size: 44px; line-height: 1.3; max-width: 1300px; color: var(--sub); }

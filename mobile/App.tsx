@@ -11,6 +11,7 @@ import type { RootStackParamList } from './src/navigation';
 import { ConfirmScreen } from './src/screens/ConfirmScreen';
 import { DemoMenuScreen } from './src/screens/DemoMenuScreen';
 import { HistoryScreen } from './src/screens/HistoryScreen';
+import { SafeScreen } from './src/screens/SafeScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { SabyrScreen } from './src/screens/SabyrScreen';
@@ -51,7 +52,7 @@ function Root() {
   return (
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator
-        initialRouteName={signedIn && stage?.role === 'trusted' ? 'Trusted' : undefined}
+        initialRouteName={signedIn && stage?.role === 'trusted' && !stage.persona ? 'Trusted' : undefined}
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
       >
         {signedIn ? (
@@ -62,6 +63,7 @@ function Root() {
             <Stack.Screen name="Sabyr" component={SabyrScreen} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Trusted" component={TrustedScreen} />
             <Stack.Screen name="History" component={HistoryScreen} />
+            <Stack.Screen name="Safe" component={SafeScreen} />
           </>
         ) : (
           <Stack.Screen name="Login" component={LoginScreen} />

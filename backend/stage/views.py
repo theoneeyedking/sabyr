@@ -2,6 +2,7 @@
 import secrets
 
 from django.conf import settings
+from django.db import transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
@@ -125,7 +126,8 @@ def bank(request, code):
     from features import bank_extra   # features читает модели сцены — импорт здесь, без цикла
 
     stage = _operator_stage(request, code)
-    return Response({**bank_cabinet.bank_feed(stage, stage.lang), **bank_extra.extras(stage, stage.lang)})
+    feed = bank_cabinet.bank_feed(stage, stage.lang)
+    return Response({**feed, **bank_extra.extras(stage, stage.lang, feed["accounts"])})
 
 
 @extend_schema(summary="Досье спора по переводу демо-сессии (флаг dispute_dossier)", tags=TAG, auth=[],
@@ -180,6 +182,89 @@ def call(request, code):
     return Response(services.stage_state(stage))
 
 
+@extend_schema(summary="Сценарий сессии «на экране»: «Фейковый магазин» (флаг fake_shop)", tags=TAG, auth=[],
+               description="`kind`: `fake_shop` — звонка нет, телефон получает сумму предоплаты; пустая строка — "
+                           "вернуть основной сценарий.",
+               request=inline_serializer("StageScenarioRequest", {"kind": serializers.CharField(allow_blank=True)}),
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def scenario(request, code):
+    from features import scenario as sc   # features читает модели сцены — импорт здесь, без цикла
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("fake_shop")
+    data = parse(inline_serializer("StageScenarioIn", {"kind": serializers.ChoiceField(
+        choices=["", sc.FAKE_SHOP], allow_blank=True)}), request.data)
+    with transaction.atomic():
+        sc.set_scenario(stage, data["kind"])
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Теневой режим для сессии «на экране» (флаг shadow_mode)", tags=TAG, auth=[],
+               description="Включён — переводы добровольца оцениваются как обычно, но проходят без предупреждения; "
+                           "решение Sabyr видно только в кабинете банка.",
+               request=inline_serializer("StageShadowRequest", {"on": serializers.BooleanField()}),
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def shadow(request, code):
+    from features import shadow as sh   # features читает модели сцены — импорт здесь, без цикла
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("shadow_mode")
+    data = parse(inline_serializer("StageShadowIn", {"on": serializers.BooleanField()}), request.data)
+    with transaction.atomic():
+        sh.set_mode(stage, data["on"])
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Метка аналитика у перевода: подтверждено или ложное срабатывание (флаг analyst_labels)",
+               tags=TAG, auth=[],
+               request=inline_serializer("StageLabelRequest", {
+                   "transfer_id": serializers.UUIDField(),
+                   "label": serializers.ChoiceField(choices=["confirmed", "false_positive"], allow_null=True)}),
+               description="Метка сохраняется для дообучения модели и счётчика ложных срабатываний; `label: null` снимает её. "
+                           "Только переводы демо-сессий этой сцены, на которых Sabyr вмешался.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def analyst_label(request, code):
+    from features import analyst
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("analyst_labels")
+    data = parse(inline_serializer("StageLabelIn", {
+        "transfer_id": serializers.UUIDField(),
+        "label": serializers.ChoiceField(choices=["confirmed", "false_positive"], allow_null=True)}), request.data)
+    result = analyst.set_label(stage, data["transfer_id"], data["label"])
+    services.broadcast_stage(stage.id)   # открытые кабинеты перечитают данные
+    return Response(result)
+
+
+@extend_schema(summary="Теневой прогон: перевод героини на счёт мошенника в теневом режиме (флаг shadow_mode)",
+               tags=TAG, auth=[], request=None, responses={200: OpenApiTypes.OBJECT},
+               description="Стенд сам проводит проверку перевода сессии «на экране» в теневом режиме: оценка та же, "
+                           "клиенту ничего не показано, решение — в журнале теневого режима кабинета банка.")
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def shadow_run(request, code):
+    from features import shadow as sh
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("shadow_mode")
+    sh.run(stage)
+    return Response(services.stage_state(stage))
+
+
 @extend_schema(summary="Ответ колл-центра банка для баннера в приложении (флаг call_banner)", tags=TAG, auth=[],
                description="На стенде ведущий отвечает за колл-центр: «банк сейчас звонит клиенту» или нет.",
                request=inline_serializer("StageCallCenterRequest", {"bank_calling": serializers.BooleanField()}),
@@ -221,6 +306,21 @@ def trusted_login(request, code):
     session = services.pinned_session(_operator_stage(request, code))
     return Response({"token": session.trusted.api_token, "client": client_json(session.trusted),
                      "session_id": session.id})
+
+
+@extend_schema(summary="Вход владельцем счёта-получателя выбранной сессии (флаг recipient_guard)", tags=TAG, auth=[],
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def recipient_login(request, code):
+    from features import recipient_guard
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("recipient_guard")
+    session, owner = recipient_guard.demo_owner(stage)
+    return Response({"token": owner.api_token, "client": client_json(owner), "session_id": session.id})
 
 
 @extend_schema(summary="Выбрать сессию, за которой следят пульт и экран", tags=TAG, auth=[], request=_Pin,
@@ -280,6 +380,14 @@ def flags(request):
             from features import callcenter as cc
 
             cc.clear()   # флаг выключили — ответ колл-центра возвращается к «банк не звонит»
+        if not flag_service.enabled("shadow_mode"):
+            from features import shadow as sh
+
+            sh.clear()
+        if not flag_service.enabled("fake_shop"):
+            from features import scenario as sc
+
+            sc.clear()
         services.broadcast_flags()
     return Response({"flags": flag_service.describe()})
 
@@ -293,6 +401,24 @@ def flags(request):
 def health(request):
     _operator_stage(request)
     return Response(health_checks.report())
+
+
+@extend_schema(summary="Отметка служебного процесса стенда (сторож туннеля)", tags=TAG, auth=[],
+               request=inline_serializer("StageHeartbeat", {"name": serializers.CharField(max_length=32),
+                                                            "detail": serializers.DictField(required=False)}),
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["GET", "POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def heartbeat(request):
+    from features import health_extra
+
+    _operator_stage(request)
+    if request.method == "GET":   # отметки по началу имени: так скрипт журнала забирает времена репетиций
+        return Response({"rows": health_extra.beats(request.query_params.get("prefix", "")[:32])})
+    data = parse(inline_serializer("StageHeartbeatIn", {"name": serializers.CharField(max_length=32),
+                                                        "detail": serializers.DictField(required=False)}), request.data)
+    return Response(health_extra.beat(data["name"], data.get("detail") or {}))
 
 
 @extend_schema(summary="Проба LLM одним настоящим запросом (расходует лимит ключа)", tags=TAG, auth=[], request=None,

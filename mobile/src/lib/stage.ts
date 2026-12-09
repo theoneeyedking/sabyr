@@ -1,9 +1,12 @@
 // Живое демо на сцене: ссылки из QR и адрес WebSocket. Только чистые функции — их проверяют тесты.
 
-/** Что открыто по ссылке: доброволец (/demo/<код>) или ведущий в роли доверенного лица (/demo/<код>/trusted#key=…). */
+/**
+ * Что открыто по ссылке: доброволец (/demo/<код>) или телефон ведущего — в роли доверенного лица
+ * (/demo/<код>/trusted#key=…) либо владельца счёта-получателя (/demo/<код>/recipient#key=…, флаг recipient_guard).
+ */
 export type StageLink =
   | { kind: 'join'; code: string }
-  | { kind: 'trusted'; code: string; key: string };
+  | { kind: 'trusted'; code: string; key: string; persona?: 'recipient' };
 
 /** Роль телефона в демо-сессии. */
 export type StageInfo = {
@@ -14,6 +17,8 @@ export type StageInfo = {
   recipient: string;
   /** Ключ ведущего: нужен телефону в роли доверенного лица, чтобы следить за сменой сессии. */
   key?: string;
+  /** Телефон ведущего вошёл не доверенным лицом, а владельцем счёта-получателя (E3). */
+  persona?: 'recipient';
 };
 
 const CODE = /^[A-Za-z0-9_-]{4,16}$/;
@@ -43,6 +48,10 @@ export function parseStageLink(pathname: string, hash = ''): StageLink | null {
   if (parts.length === 3 && parts[2] === 'trusted') {
     const key = queryParam(hash, 'key') ?? '';
     return key ? { kind: 'trusted', code: parts[1], key } : null;
+  }
+  if (parts.length === 3 && parts[2] === 'recipient') {
+    const key = queryParam(hash, 'key') ?? '';
+    return key ? { kind: 'trusted', code: parts[1], key, persona: 'recipient' } : null;
   }
   return null;
 }

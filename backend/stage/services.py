@@ -410,6 +410,16 @@ def _feature_state(stage: Stage) -> dict:
         from features import callcenter   # features читает модели сцены — импорт здесь, без цикла
 
         extra["callcenter"] = callcenter.stage_status(stage)
+    if flag_service.enabled("shadow_mode"):
+        from features import shadow
+
+        extra["shadow"] = shadow.stage_view(stage)
+    if flag_service.enabled("fake_shop"):
+        from features import scenario
+
+        extra["scenario"] = scenario.stage_view(stage)
+    if flag_service.enabled("recipient_guard"):
+        extra["recipient_guard"] = True   # пульт показывает ссылку «войти владельцем счёта-получателя»
     return extra
 
 
@@ -432,6 +442,11 @@ def set_on_call(stage: Stage, on_call: bool) -> DemoSession:
         session.call_ended_at = timezone.now()   # «трубку положили»
     session.on_call = on_call
     session.save(update_fields=["on_call", "call_ended_at"])
+    if on_call and flag_service.enabled("fake_shop"):
+        from features import scenario   # звонок начался — сценарий «без звонка» больше не действует
+
+        scenario.clear(session)
+        transaction.on_commit(lambda: send_session(session.id, {"type": "changed"}))
     transaction.on_commit(lambda: send_session(session.id, {"type": "signals", "on_call": on_call}))
     transaction.on_commit(lambda: broadcast_stage(stage.id))
     return session

@@ -91,6 +91,22 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
     result, feats = risk.score_transfer(client, sender, recipient, amount, signals, now, flagged)
     if flags.enabled("recent_call") and rules.apply_recent_call(result, feats, signals):
         result.level = risk.level_for(result.score)   # правило «трубку положили» могло поднять риск
+    safe_hit = False
+    if flags.enabled("safe"):
+        from features import safe   # features читает модели перевода — импорт здесь, без цикла
+
+        # «Сейф»: клиент сам запретил трогать эту сумму без паузы 24 часа и доверенного лица
+        safe_hit = safe.apply(result, client, sender, amount)
+        if safe_hit:
+            result.level = risk.level_for(result.score)
+    shadow_decision = None
+    if flags.enabled("shadow_mode"):
+        from features import shadow   # features читает модели перевода — импорт здесь, без цикла
+
+        # теневой режим: решение сохраняется для банка, клиент видит обычный перевод.
+        # «Сейф» клиент включил сам — его пауза остаётся и в теневом режиме
+        if not safe_hit:
+            shadow_decision = shadow.intercept(client, result)
 
     scheme = result.scheme
     if flagged:
@@ -111,7 +127,8 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
             features={k: (None if v != v else v) for k, v in feats.items()} | {
                 "_sender_score": result.sender_score, "_recipient_score": result.recipient_score,
                 "_model_score": result.model_score, "_rules": result.rules},
-            cooldown_until=now + timedelta(minutes=settings.SABYR["COOLDOWN_MINUTES"]) if result.level == "high" else None,
+            cooldown_until=(safe.pause_until(now) if safe_hit and result.level == "high"
+                            else now + timedelta(minutes=settings.SABYR["COOLDOWN_MINUTES"]) if result.level == "high" else None),
         )
         if result.level == "high":
             contact = active_contact(client)
@@ -119,6 +136,8 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
                 TrustedRequest.objects.create(transfer=transfer, trusted=contact.trusted)
         if result.level != "low":
             ledger.record_warning(transfer, ledger.SHOWN, warning=_warning_payload(transfer))
+        if shadow_decision is not None:
+            shadow.record(transfer, shadow_decision)
     return transfer, ledger_info
 
 
@@ -138,6 +157,10 @@ def _flag_recipient(transfer: Transfer) -> None:
     """Пометить счёт получателя в реестре от имени банка отправителя — один раз на счёт и банк."""
     if KnownFlag.objects.filter(account=transfer.recipient_account,
                                 bank_id_code=transfer.sender_account.bank_id).exists():
+        return
+    f = transfer.features or {}
+    if f.get("_rules") == ["SAFE"] and risk.level_for(int(f.get("_model_score") or 0)) == "low":
+        # перевод остановил только «Сейф» клиента, сама оценка риска спокойная: о получателе это ничего не говорит
         return
     ledger.flag_account(transfer, transfer.scheme if transfer.scheme in SCHEMES else "unknown")
 

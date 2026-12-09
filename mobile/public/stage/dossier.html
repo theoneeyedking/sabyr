@@ -64,6 +64,7 @@ const transferId = new URLSearchParams(location.search).get('t') || '';
 const keep = new URLSearchParams(location.search); keep.delete('t');
 $('to-bank').href = `bank.html${keep.toString() ? `?${keep}` : ''}`;
 $('print').onclick = () => window.print();
+if (new URLSearchParams(location.search).has('embed')) document.querySelector('.d-actions').style.display = 'none';   // на проекторе у режиссёра кнопки не нужны
 const hms = (iso) => (iso ? new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
 const day = (iso) => new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
