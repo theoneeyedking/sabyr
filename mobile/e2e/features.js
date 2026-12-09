@@ -304,6 +304,36 @@ const FEATURES = {
       note('сообщение сохранено, черновик заявления — PDF на русском и казахском');
     },
   },
+  // E5. Граф связей: в кабинете банка — счёт получателя, его отправители из истории и живая попытка клиента
+  bank_graph: {
+    title: 'E5 Граф связей', flags: ['bank_graph'],
+    async run({ page, browser, code, shot, note }) {
+      await openTransfer(page, code);
+      const desk = await deskPage(browser, '/stage/bank.html?tab=graph');
+      await desk.waitForSelector('#pane-graph:not(.hidden) #gr-svg circle[data-role="drop"]', { timeout: 30000 });
+      const before = await desk.$$eval('#gr-svg path.e', (els) => els.length);
+      must(before >= 5, `в графе мало рёбер истории: ${before}`);
+      must((await desk.$$('#gr-svg circle[data-role="victim"]')).length === 0, 'клиент в графе до перевода');
+      await shot('before', desk);
+      await op('POST', `/api/stage/${code}/call`, { on_call: true });
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('signals-note'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+      await desk.waitForSelector('#gr-svg circle[data-role="victim"]', { timeout: 30000 });   // граф обновился сам
+      await desk.waitForSelector('#gr-svg path.e.pending', { timeout: 30000 });
+      await shot('phone');
+      await page.waitForSelector(tid('trusted-pending'), { timeout: 60000 });
+      await op('POST', `/api/stage/${code}/trusted`, { decision: 'decline' });
+      await desk.waitForSelector('#gr-svg path.e.stopped', { timeout: 30000 });
+      const stopped = (await desk.textContent('#gr-stopped')).trim();
+      must(/1 500 000/.test(stopped.replace(/\u00a0/g, ' ')), `«Остановлено» в графе: ${stopped}`);
+      note(`рёбер истории: ${before}; остановлено ${stopped}`);
+      await shot('after', desk);
+      await desk.context().close();
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

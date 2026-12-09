@@ -41,6 +41,10 @@ def extras(stage: Stage, lang: str = "ru", accounts: list | None = None) -> dict
         from . import shadow
 
         out["shadow"] = shadow.cabinet(stage, lang)
+    if flags.enabled("bank_graph"):
+        from . import graph
+
+        out["graph"] = graph.cabinet(stage)
     if flags.enabled("recipient_guard"):
         from . import recipient_guard
 
