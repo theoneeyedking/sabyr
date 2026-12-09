@@ -25,7 +25,7 @@ describe('i18n', () => {
 
   it('казахские тексты действительно переведены', () => {
     // слова, которые в обоих языках пишутся одинаково
-    const sameInBoth = ['confirm.bank', 'demo.nativeTelephony'];
+    const sameInBoth = ['confirm.bank', 'demo.nativeTelephony', 'home.safe', 'safe.title'];   // «Сейф» — одно слово в обоих языках
     const same = (Object.keys(ru) as (keyof typeof ru)[])
       .filter((k) => !sameInBoth.includes(k) && ru[k] === kz[k] && /[а-яё]{4,}/i.test(ru[k]));
     expect(same).toEqual([]);
