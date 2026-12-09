@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout stage-chaos
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -102,6 +102,9 @@ stage-clean: ## Убрать демо-сессии старше 12 часов (�
 handout: ## Раздатка для жюри: одна страница A4 на русском и казахском → docs/handout/*.pdf (в Docker)
 	docker run --rm -u "$$(id -u):$$(id -g)" -e HOME=/tmp -e HANDOUT_CONTACTS -e HANDOUT_PITCH_URL -e HANDOUT_REPO_URL \
 	  -v "$(CURDIR)":/w -w /w python:3.12-slim sh -c "pip install -q --user fpdf2==2.8.3 qrcode==8.0 pillow && python scripts/handout.py"
+
+stage-chaos: ## Проверки на отказ: посреди сценария останавливаются реестр, модель и WebSocket — стенд показывает запасной путь
+	scripts/chaos.sh
 
 final-check: ## Последняя проверка перед выходом на сцену: версия, стенд, адрес, сторож, питание, запасная запись
 	python3 scripts/final_check.py
