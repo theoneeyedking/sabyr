@@ -218,6 +218,28 @@ const FEATURES = {
       await desk.context().close();
     },
   },
+  // E2. «Что вам скажут дальше»: на экране паузы — шкала «шаг 3 из 4» и следующая фраза мошенника
+  next_steps: {
+    title: 'E2 «Что вам скажут дальше»', flags: ['next_steps'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      await op('POST', `/api/stage/${code}/call`, { on_call: true });
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('signals-note'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      await shot('before');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+      await page.waitForSelector(tid('next-steps'), { timeout: 30000 });
+      const step = (await page.textContent(tid('next-steps-step'))).trim();
+      const phrase = (await page.textContent(tid('next-phrase'))).trim();
+      must(/3/.test(step) && /4/.test(step), `шкала шагов: «${step}»`);
+      must(phrase.length > 20, 'нет следующей фразы мошенника');
+      note(`${step}; ${phrase.slice(0, 70)}…`);
+      await page.locator(tid('next-steps')).scrollIntoViewIfNeeded();
+      await shot('after');
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

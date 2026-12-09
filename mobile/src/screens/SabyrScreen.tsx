@@ -7,6 +7,7 @@ import { AssistantChat } from '../components/AssistantChat';
 import { FinalState } from '../components/FinalState';
 import { Icon } from '../components/Icon';
 import { Breathing, Reveal } from '../components/Motion';
+import { NextStepsCard } from '../components/NextSteps';
 import { RiskGauge } from '../components/RiskGauge';
 import { Body, Button, Caption, Card, ErrorNote, Heading, Screen, Title } from '../components/ui';
 import type { I18nKey } from '../i18n';
@@ -27,7 +28,7 @@ const FINAL = ['confirmed', 'cancelled', 'declined'];
  * Показывает риск, причины, схему обмана, диалог с помощником, таймер паузы и статус доверенного лица.
  */
 export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
-  const { api, client, t, describeError, stageTick, demo, device } = useApp();
+  const { api, client, t, describeError, stageTick, demo, device, flags, lang } = useApp();
   const [transfer, setTransfer] = useState<TransferState>(route.params.transfer);
   const [receivedAt, setReceivedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -187,6 +188,8 @@ export function SabyrScreen({ navigation, route }: ScreenProps<'Sabyr'>) {
           </View>
         ))}
       </Card>
+
+      {flags.next_steps ? <NextStepsCard transferId={transfer.transfer_id} lang={lang} vivid={tone.vivid} /> : null}
 
       <Card index={2}>
         <Caption>{t('sabyr.transferTo')}</Caption>

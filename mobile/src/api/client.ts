@@ -109,6 +109,8 @@ export function createApi(cfg: ApiConfig) {
     /** Звонит ли клиенту банк прямо сейчас — ответ колл-центра (флаг call_banner). */
     callCenterStatus: () =>
       request<{ bank_calling: boolean; source: 'stage_control' | 'not_connected' }>(cfg, 'GET', '/api/callcenter/status'),
+    /** «Что вам скажут дальше» — шаги схемы и следующая фраза мошенника (флаг next_steps). */
+    nextSteps: (transferId: string) => request<NextSteps>(cfg, 'GET', `/api/transfers/${encodeURIComponent(transferId)}/next-steps`),
     /** Сценарий демо-сессии, выбранный с пульта (флаг fake_shop). */
     scenario: () => request<{ kind: 'fake_shop' | null; amount?: string; recipient?: string }>(cfg, 'GET', '/api/scenario'),
     // живое демо на сцене
@@ -128,3 +130,14 @@ export function createApi(cfg: ApiConfig) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** Подсказка «Что вам скажут дальше» (шаблон, без языковой модели). */
+export type NextSteps = {
+  scheme: string;
+  scheme_title: string;
+  step: number;
+  total: number;
+  steps: { n: number; text: string; state: 'done' | 'now' | 'next' }[];
+  next_phrase: string;
+  source: 'template';
+};

@@ -888,6 +888,41 @@ paths:
               schema:
                 $ref: '#/components/schemas/TransferState'
           description: ''
+  /api/transfers/{transfer_id}/next-steps:
+    get:
+      operationId: transfers_next_steps_retrieve
+      description: 'Шаблонная подсказка по своему переводу, на котором Sabyr показал
+        предупреждение или паузу: шкала из четырёх шагов схемы, текущий шаг и фраза,
+        которую мошенник скажет следующей. `source` всегда `template` — языковая модель
+        не участвует.'
+      summary: '«Что вам скажут дальше»: шаги схемы и следующая фраза мошенника (флаг
+        next_steps)'
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/transfers/check:
     post:
       operationId: transfers_check_create

@@ -7,7 +7,9 @@ from rest_framework.response import Response
 from flags import services as flags
 from intervention.services import InterventionError
 
-from . import callcenter, scenario
+from sabyr.api import lang_of
+
+from . import callcenter, next_steps, scenario
 
 TAG = ["features"]
 
@@ -35,3 +37,17 @@ def callcenter_status(request):
 def scenario_status(request):
     require("fake_shop")
     return Response(scenario.client_view(request.user))
+
+
+@extend_schema(summary="«Что вам скажут дальше»: шаги схемы и следующая фраза мошенника (флаг next_steps)", tags=TAG,
+               description="Шаблонная подсказка по своему переводу, на котором Sabyr показал предупреждение или паузу: "
+                           "шкала из четырёх шагов схемы, текущий шаг и фраза, которую мошенник скажет следующей. "
+                           "`source` всегда `template` — языковая модель не участвует.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+def next_steps_view(request, transfer_id):
+    require("next_steps")
+    data = next_steps.for_transfer(request.user, transfer_id, lang_of(request))
+    if data is None:
+        raise InterventionError("transfer_not_found", "Перевод не найден", status=404)
+    return Response(data)
