@@ -1142,6 +1142,19 @@ paths:
                 additionalProperties: {}
           description: ''
   /api/stage/heartbeat:
+    get:
+      operationId: stage_heartbeat_retrieve
+      summary: Отметка служебного процесса стенда (сторож туннеля)
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
     post:
       operationId: stage_heartbeat_create
       summary: Отметка служебного процесса стенда (сторож туннеля)

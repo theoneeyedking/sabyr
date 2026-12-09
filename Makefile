@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout stage-chaos
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout stage-chaos rehearsal-log
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -105,6 +105,9 @@ handout: ## Раздатка для жюри: одна страница A4 на 
 
 stage-chaos: ## Проверки на отказ: посреди сценария останавливаются реестр, модель и WebSocket — стенд показывает запасной путь
 	scripts/chaos.sh
+
+rehearsal-log: ## Дописать времена сцен из репетиций режиссёра в docs/rehearsal-log.md
+	python3 scripts/rehearsal_log.py
 
 final-check: ## Последняя проверка перед выходом на сцену: версия, стенд, адрес, сторож, питание, запасная запись
 	python3 scripts/final_check.py

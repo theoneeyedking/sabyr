@@ -407,13 +407,15 @@ def health(request):
                request=inline_serializer("StageHeartbeat", {"name": serializers.CharField(max_length=32),
                                                             "detail": serializers.DictField(required=False)}),
                responses={200: OpenApiTypes.OBJECT})
-@api_view(["POST"])
+@api_view(["GET", "POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
 def heartbeat(request):
     from features import health_extra
 
     _operator_stage(request)
+    if request.method == "GET":   # отметки по началу имени: так скрипт журнала забирает времена репетиций
+        return Response({"rows": health_extra.beats(request.query_params.get("prefix", "")[:32])})
     data = parse(inline_serializer("StageHeartbeatIn", {"name": serializers.CharField(max_length=32),
                                                         "detail": serializers.DictField(required=False)}), request.data)
     return Response(health_extra.beat(data["name"], data.get("detail") or {}))

@@ -24,6 +24,11 @@ def beat(name: str, detail: dict) -> dict:
     return {"name": row.name, "at": row.at.isoformat()}
 
 
+def beats(prefix: str) -> list[dict]:
+    rows = Heartbeat.objects.filter(name__startswith=prefix).order_by("at")[:200]
+    return [{"name": r.name, "at": r.at.isoformat(), "detail": r.detail} for r in rows]
+
+
 def _tunnel(public_url: str) -> dict | None:
     if not public_url.startswith("https://"):
         return None   # адреса нет или это план Б (локальная сеть, http://<адрес ноутбука>) — туннеля нет, сторожить нечего

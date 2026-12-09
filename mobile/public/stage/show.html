@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — показ (окно для проектора)</title>
+<meta name="robots" content="noindex">
+<style>
+  html, body { margin: 0; height: 100%; background: #070D16; overflow: hidden; font-family: system-ui, sans-serif; color: #F4F6F8; }
+  .layer { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #070D16; visibility: hidden; }
+  .layer.on { visibility: visible; }
+  #phone-wrap { display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #14263B, #070D16 70%); }
+  #phone-box { height: 92vh; aspect-ratio: 390 / 800; border-radius: 4.2vh; padding: 1.1vh; background: #0B0F15;
+               box-shadow: 0 2vh 8vh rgba(0, 0, 0, .6), 0 0 0 .3vh #2A3644; }
+  #phone { width: 100%; height: 100%; border: 0; border-radius: 3.2vh; background: #fff; }
+  #phone-title { position: absolute; left: 4vw; top: 6vh; max-width: 26vw; font-size: 3.4vh; font-weight: 700; line-height: 1.2; }
+  #phone-title small { display: block; margin-top: 1.4vh; font-size: 2.1vh; font-weight: 400; color: #9AA4B0; }
+  #video-wrap { background: #000; }
+  #video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #badge { position: fixed; right: 2.4vw; top: 3vh; z-index: 20; padding: .8vh 1.6vw; border-radius: 999px; background: #A4461C;
+           font-size: 2.2vh; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; display: none; }
+  #badge.on { display: block; }
+  #wait { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; font-size: 3vh; color: #9AA4B0; z-index: 1; }
+  #novideo { position: absolute; inset: 0; display: none; place-items: center; text-align: center; font-size: 3.4vh; color: #C9D1DA; padding: 0 12vw; }
+</style>
+</head>
+<body>
+<div id="wait">Окно для проектора.<br>Показ ведётся из окна режиссёра: /stage/director.html</div>
+<iframe class="layer" id="deck" title="Слайды" allow="autoplay"></iframe>
+<iframe class="layer" id="stage" title="Экран сцены" allow="autoplay"></iframe>
+<iframe class="layer" id="frame" title="Кабинет банка и досье"></iframe>
+<div class="layer" id="phone-wrap">
+  <div id="phone-title"></div>
+  <div id="phone-box"><iframe id="phone" title="Телефон"></iframe></div>
+</div>
+<div class="layer" id="video-wrap">
+  <video id="video" playsinline muted></video>
+  <div id="novideo">Записи этой сцены нет.<br>Вернитесь к живой картинке — клавиша B в окне режиссёра.</div>
+</div>
+<div id="badge">запись</div>
+
+<script type="module">
+// Окно для проектора под управлением режиссёра (director.html). Само ничего не решает: получает от режиссёра
+// состояние {layer, deck, frame, phone, video} по BroadcastChannel и показывает нужный слой. Ключ ведущего
+// приходит в #key=… (как у остальных страниц сцены) и уходит вложенным страницам тоже в хэше.
+import { stageKey } from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+const key = stageKey();
+const hash = `#key=${encodeURIComponent(key)}`;
+const channel = new BroadcastChannel('sabyr-director');
+const deckChannel = new BroadcastChannel('sabyr-deck');
+const LAYERS = { deck: 'deck', stage: 'stage', frame: 'frame', phone: 'phone-wrap', video: 'video-wrap' };
+let shown = {};
+
+// слайды и экран сцены грузим сразу: переключение между ними должно быть мгновенным
+$('deck').src = '/pitch/play/?slides&bare';
+$('stage').src = `/stage/${location.search}${hash}`;
+
+function apply(st) {
+  $('wait').style.display = 'none';
+  const layer = st.video ? 'video' : st.layer;
+  for (const [name, id] of Object.entries(LAYERS)) $(id).classList.toggle('on', name === layer);
+  $('badge').classList.toggle('on', !!st.video);
+
+  if (st.deck && (shown.deck?.id !== st.deck.id || shown.deck?.step !== st.deck.step)) {
+    deckChannel.postMessage({ type: 'cmd', cmd: 'goto', id: st.deck.id, step: st.deck.step });
+  }
+  if (st.frame && shown.frame !== st.frame) $('frame').src = st.frame + hash;
+  if (st.phone && shown.phone !== st.phone.url) {
+    $('phone').src = st.phone.url + hash;
+    $('phone-title').innerHTML = '';
+    $('phone-title').append(st.phone.title || '');
+    if (st.phone.note) $('phone-title').append(Object.assign(document.createElement('small'), { textContent: st.phone.note }));
+  }
+  const video = $('video');
+  if (st.video && shown.video !== st.video) {
+    $('novideo').style.display = 'none';
+    video.style.display = '';
+    video.src = st.video;
+    video.currentTime = 0;
+    video.play().catch(() => undefined);
+  } else if (!st.video && shown.video) {
+    video.pause();
+  }
+  shown = { deck: st.deck, frame: st.frame, phone: st.phone?.url, video: st.video || null };
+}
+$('video').addEventListener('error', () => { $('video').style.display = 'none'; $('novideo').style.display = 'grid'; });
+
+channel.addEventListener('message', ({ data }) => {
+  if (data?.type === 'show') apply(data.state);
+  // слайды загрузились позже команды — режиссёр повторяет состояние раз в секунду, а здесь сбрасываем «уже показано»
+  if (data?.type === 'resync') shown = {};
+});
+channel.postMessage({ type: 'projector-hello' });
+$('deck').addEventListener('load', () => { shown.deck = null; channel.postMessage({ type: 'projector-hello' }); });
+// одно нажатие по окну проектора разрешает браузеру звук во вложенных страницах; F — во весь экран
+addEventListener('keydown', (e) => {
+  if (e.code === 'KeyF') (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined);
+});
+</script>
+</body>
+</html>

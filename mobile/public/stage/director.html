@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — режиссёр показа</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: dark; --bg: #0E1319; --panel: #171F29; --line: #2A3644; --text: #F4F6F8; --sub: #9AA4B0; --em: #3ED6B5;
+          --warn: #E2A52B; --bad: #E0603A; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0 8px 0 0; }
+  .pill { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; color: var(--sub); }
+  .pill.ok { color: var(--em); border-color: var(--em); } .pill.bad { color: var(--bad); border-color: var(--bad); }
+  button { font: inherit; font-weight: 600; min-height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button.main { background: var(--em); color: #0B1A17; border-color: var(--em); }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  button:disabled { opacity: .45; cursor: default; }
+  main { display: grid; grid-template-columns: 250px 1fr 300px; gap: 14px; padding: 14px 16px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  #list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  #list li { display: grid; grid-template-columns: 22px 44px 1fr auto; gap: 6px; padding: 5px 8px; border-radius: 8px; font-size: 14px; color: var(--sub); cursor: pointer; }
+  #list li.on { background: #22303F; color: var(--text); outline: 1px solid var(--em); }
+  #list li.done { color: #6F7A87; }
+  #list li b { font-variant-numeric: tabular-nums; } #list li span.t { font-variant-numeric: tabular-nums; }
+  #list li .late { color: var(--bad); } #list li .fine { color: var(--em); }
+  .clocks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .clock { text-align: center; border-radius: 14px; padding: 10px; background: #111821; border: 2px solid var(--line); transition: background .3s, border-color .3s; }
+  .clock small { display: block; color: var(--sub); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+  .clock b { font-size: 54px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .clock.warn { border-color: var(--warn); background: #2A2210; } .clock.bad { border-color: var(--bad); background: #331710; }
+  #title { font-size: 26px; font-weight: 700; margin: 12px 0 4px; }
+  #meta { color: var(--sub); font-size: 14px; }
+  #say { margin: 10px 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 22px; line-height: 1.32; }
+  #action, #fallback { font-size: 15px; margin: 6px 0; } #action b, #fallback b { color: var(--em); } #fallback b { color: var(--warn); }
+  #hint { display: none; margin: 10px 0; padding: 12px 14px; border-radius: 12px; background: #331710; border: 2px solid var(--bad); font-size: 20px; font-weight: 700; }
+  #hint.on { display: block; }
+  #next { color: var(--sub); font-size: 14px; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 14px; }
+  dt { color: var(--sub); } dd { margin: 0; font-weight: 600; }
+  #flags { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; display: grid; gap: 2px; }
+  #flags li::before { content: '○ '; color: var(--bad); } #flags li.on::before { content: '● '; color: var(--em); }
+  #log { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--sub); max-height: 150px; overflow: auto; }
+  #log li.err { color: var(--bad); }
+  kbd { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); background: #111821; font: inherit; font-size: 13px; }
+  #gate { display: none; padding: 30px; text-align: center; font-size: 18px; } #gate.on { display: block; }
+  body.backup .clock.scene { outline: 3px solid var(--bad); }
+  #rec { display: none; color: var(--bad); font-weight: 700; } body.backup #rec { display: inline; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 8px; } td, th { padding: 3px 6px; text-align: left; border-bottom: 1px solid var(--line); }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Режиссёр показа</h1>
+  <span class="pill" id="live">подключаемся…</span>
+  <span class="pill" id="proj">окно проектора не открыто</span>
+  <span class="pill" id="mode">показ</span>
+  <span id="rec">● на проекторе ЗАПИСЬ</span>
+  <span style="flex:1"></span>
+  <button id="open">Открыть окно проектора</button>
+  <button id="prepare">Подготовить показ</button>
+  <button id="rehearse">Репетиция: выкл</button>
+  <button id="reset" class="danger">Сбросить демо</button>
+</header>
+<div id="gate">
+  <p>Режиссёр выключен: флаг <b>stage_director</b> не включён.</p>
+  <button class="main" id="gate-on">Включить режиссёра</button>
+</div>
+<main id="main" hidden>
+  <section class="card">
+    <ol id="list"></ol>
+    <div class="row"><button id="restart">К началу, таймер сбросить</button></div>
+  </section>
+
+  <section>
+    <div class="clocks">
+      <div class="clock scene" id="c-scene"><small>сцена, осталось</small><b id="t-scene">0:00</b></div>
+      <div class="clock" id="c-total"><small id="l-total">всего, из 5:00</small><b id="t-total">0:00</b></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div id="meta">Нажмите <kbd>Пробел</kbd> — начнётся сцена 1 и пойдёт таймер.</div>
+      <div id="title">Готовы к показу</div>
+      <div id="hint"></div>
+      <ul id="say"></ul>
+      <div id="action"></div>
+      <div id="fallback"></div>
+      <div id="next"></div>
+      <div class="row">
+        <button class="main" id="b-next">Дальше <kbd>Пробел</kbd></button>
+        <button id="b-prev">Назад <kbd>←</kbd></button>
+        <button id="b-act">Действие сцены <kbd>Enter</kbd></button>
+        <button id="b-backup">Запасной кадр <kbd>B</kbd></button>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px" id="report" hidden></div>
+  </section>
+
+  <section>
+    <div class="card">
+      <strong>Что происходит на стенде</strong>
+      <dl style="margin-top:8px">
+        <dt>Доброволец</dt><dd id="s-juror">—</dd>
+        <dt>Звонок</dt><dd id="s-call">—</dd>
+        <dt>Перевод</dt><dd id="s-transfer">—</dd>
+        <dt>Помощник</dt><dd id="s-chat">—</dd>
+        <dt>Близкий</dt><dd id="s-trusted">—</dd>
+        <dt>Журнал</dt><dd id="s-ledger">—</dd>
+        <dt>Зал</dt><dd id="s-hall">—</dd>
+      </dl>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <strong>Флаги показа</strong>
+      <ul id="flags"></ul>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <strong>Журнал режиссёра</strong>
+      <ul id="log"></ul>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+// Режиссёр показа (флаг stage_director): 12 сцен по порядку, одна клавиша — следующая сцена.
+// Это окно ведущего: фраза сцены, отсчёт, подсказки. Картинку для зала показывает show.html (окно для проектора) —
+// режиссёр шлёт ему состояние по BroadcastChannel и нажимает за ведущего кнопки пульта (звонок, отказ, виды).
+// Слова и время сцен — show-speech.json (собирает scripts/show_scenes.py из docs/speech.md).
+import { api, stageKey, subscribe, money } from './stage.js';
+
+const $ = (id) => document.getElementById(id);
+const key = stageKey();
+const params = new URLSearchParams(location.search);
+const channel = new BroadcastChannel('sabyr-director');
+const clock = (s) => `${s < 0 ? '−' : ''}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, '0')}`;
+const BACKUP = (n) => `/stage/backup/scene-${n}.mp4`;
+// флаги, без которых сцены показа пусты; голос помощника — по желанию (нужен сервис речи)
+const SHOW_FLAGS = ['stage_director', 'recent_call', 'call_banner', 'next_steps', 'dispute_dossier', 'no_questions_rate',
+  'bank_graph', 'shadow_mode', 'recipient_guard'];
+const OPTIONAL_FLAGS = ['assistant_voice'];
+
+let state = null;            // состояние сцены от сервера
+let flags = {};              // все флаги: ключ → {title, enabled}
+let speech = { scenes: [], limit: 300, total: 290 };
+let cur = 0;                 // 0 — показ ещё не начат, 1…12 — сцена, 13 — конец
+let startedAt = null;
+let sceneAt = null;
+let cue = 0;
+let backup = false;
+let rehearsal = params.has('rehearsal');
+let fired = {};              // что уже сделано в этой сцене (действия не повторяются при перерисовке)
+const times = {};            // n → {start, end} в секундах от начала показа
+let projectorSeen = 0;
+
+const op = (method, path, body) => api(key, method, `/api/stage/${state.code}${path}`, body);
+function log(text, err) {
+  const li = Object.assign(document.createElement('li'), { textContent: `${new Date().toLocaleTimeString('ru-RU')} ${text}` });
+  if (err) li.className = 'err';
+  $('log').prepend(li);
+}
+/** Действие пульта от имени ведущего: ошибка не останавливает показ, только пишется в журнал. */
+async function act(title, fn) {
+  try { await fn(); log(title); } catch (e) { log(`${title}: не получилось — ${e.message || e}`, true); }
+}
+
+// ----------------------------------------------------------------------------------------------------- сцены
+// layer — что на проекторе; cues — смены внутри сцены по времени от её начала (секунды);
+// enter — что нажать на пульте при входе; action — «действие сцены» (Enter); auto — нажать его само через N секунд;
+// expect — событие, которого сцена ждёт от стенда; within — через сколько секунд без него подсказать запасной кадр.
+const p = () => state?.pinned;
+const t = () => p()?.transfer;
+const SCENES = {
+  1: { cues: [{ at: 0, deck: ['s-story', 'last'] }, { at: 26, deck: ['s-scale', 'last'] }] },
+  2: { cues: [{ at: 0, deck: ['s-exists', 'last'] }] },
+  3: {
+    cues: [{ at: 0, layer: 'stage' }],
+    enter: () => act('проектор: экран сцены с QR', () => op('POST', '/settings', { view: 'scene' })),
+    action: { title: 'Идёт звонок', run: () => act('звонок включён', () => op('POST', '/call', { on_call: true })) },
+    expect: () => !!p(), within: 20, waitText: 'Доброволец не вошёл по QR',
+  },
+  4: {
+    cues: [{ at: 0, layer: 'stage' }],
+    enter: () => { if (p()?.on_call) act('трубку положили', () => op('POST', '/call', { on_call: false })); },
+    expect: () => !!t() && t().risk.level !== 'low', within: 15, waitText: 'Экран паузы не появился',
+  },
+  5: { cues: [{ at: 0, layer: 'stage' }], expect: () => (t()?.assistant_messages || []).length > 0, within: 12, waitText: 'Помощник не задал вопрос' },
+  6: {
+    cues: [{ at: 0, layer: 'stage' }],
+    action: {
+      title: 'Данияр: отклонить',
+      run: () => { if (t() && t().trusted_request?.status === 'pending') return act('близкий отклонил перевод', () => op('POST', '/trusted', { decision: 'decline' })); return null; },
+    },
+    auto: 8,
+    expect: () => ['declined', 'cancelled'].includes(t()?.status), within: 16, waitText: 'Отказ не дошёл',
+  },
+  7: { cues: [{ at: 0, layer: 'frame', frame: '/stage/bank.html?embed=1&tab=feed' }, { at: 10, layer: 'frame', frame: '/stage/bank.html?embed=1&tab=graph' }] },
+  8: {
+    cues: [{ at: 0, layer: 'frame', frame: () => (t() ? `/stage/dossier.html?embed=1&t=${t().id}` : null) }],
+    expect: () => !!t(), within: 2, waitText: 'Перевода для досье нет',
+  },
+  9: {
+    cues: [{ at: 0, layer: 'frame', frame: '/stage/bank.html?embed=1&tab=shadow' }],
+    enter: () => { if (p()) act('теневой прогон: тот же перевод без вмешательства', () => op('POST', '/shadow-run')); },
+    expect: () => !!p(), within: 2, waitText: 'Сессии на экране нет — теневой прогон не запущен',
+  },
+  10: {
+    cues: [{ at: 0, layer: 'phone', phone: () => ({ url: `${state.join_path}/recipient`, title: 'Телефон владельца счёта', note: 'Счёт, на который шли деньги. Его владелец видит предупреждение Sabyr.' }) }],
+    expect: () => !!p(), within: 2, waitText: 'Сессии на экране нет — телефон получателя не откроется',
+  },
+  11: { cues: [{ at: 0, deck: ['s-money', 'last'] }, { at: 12, deck: ['s-deploy', 'last'] }] },
+  12: { cues: [{ at: 0, deck: ['s-honest', 'last'] }, { at: 10, deck: ['s-end', 'last'] }] },
+};
+const LIVE = (n) => n >= 3 && n <= 10;
+const sceneInfo = (n) => speech.scenes.find((s) => s.n === n) || { n, title: `Сцена ${n}`, start: 0, end: 0, say: [], action: '', fallback: '' };
+
+// ------------------------------------------------------------------------------------------------ проектор
+function projectorState() {
+  if (cur < 1) return { layer: 'deck', deck: { id: 's-title', step: 'last' } };
+  if (cur > 12) return { layer: 'deck', deck: { id: 's-end', step: 'last' } };
+  const sc = SCENES[cur];
+  const c = sc.cues[Math.min(cue, sc.cues.length - 1)];
+  const val = (v) => (typeof v === 'function' ? v() : v);
+  const st = { layer: c.layer || 'deck' };
+  if (c.deck) st.deck = { id: c.deck[0], step: c.deck[1] };
+  if (c.frame) st.frame = val(c.frame);
+  if (c.phone) st.phone = val(c.phone);
+  if (st.layer === 'frame' && !st.frame) st.layer = 'stage';     // досье показать не из чего — остаёмся на экране сцены
+  if (backup && LIVE(cur)) st.video = BACKUP(cur);
+  return st;
+}
+const broadcast = () => channel.postMessage({ type: 'show', state: projectorState() });
+channel.addEventListener('message', ({ data }) => {
+  if (data?.type === 'projector-hello') { projectorSeen = Date.now(); channel.postMessage({ type: 'resync' }); broadcast(); }
+});
+
+// ---------------------------------------------------------------------------------------------- ход показа
+function enter(n) {
+  const now = Date.now();
+  if (cur >= 1 && cur <= 12 && times[cur] && startedAt) times[cur].end = (now - startedAt) / 1000;
+  if (n >= 1 && startedAt == null) startedAt = now;
+  cur = n;
+  cue = 0;
+  backup = false;
+  fired = {};
+  sceneAt = now;
+  if (n >= 1 && n <= 12) {
+    times[n] = { start: (now - startedAt) / 1000, end: null };
+    try { SCENES[n].enter?.(); } catch (e) { log(`сцена ${n}: ${e.message}`, true); }
+    if (LIVE(n) && state?.view !== 'scene' && (SCENES[n].cues[0].layer || 'deck') === 'stage') act('проектор: вид «Сцена»', () => op('POST', '/settings', { view: 'scene' }));
+  }
+  if (n === 13) finish();
+  render();
+  broadcast();
+}
+function next() {
+  if (!state) return;
+  if (cur < 13) enter(cur + 1);
+}
+function prev() {
+  if (cur > 1) enter(cur - 1);
+}
+function runAction() {
+  const a = SCENES[cur]?.action;
+  if (!a || fired.action) return;
+  fired.action = true;
+  a.run();
+  render();
+}
+function toggleBackup() {
+  if (!LIVE(cur)) return;
+  backup = !backup;
+  log(backup ? `сцена ${cur}: на проекторе запасная запись` : `сцена ${cur}: снова живая картинка`);
+  render();
+  broadcast();
+}
+function restart() {
+  startedAt = null; sceneAt = null; cur = 0; cue = 0; backup = false; fired = {};
+  for (const k of Object.keys(times)) delete times[k];
+  $('report').hidden = true;
+  render();
+  broadcast();
+}
+
+async function finish() {
+  const total = (Date.now() - startedAt) / 1000;
+  const rows = Object.entries(times).map(([n, v]) => {
+    const s = sceneInfo(Number(n));
+    return { n: Number(n), title: s.title, planned: s.end - s.start, actual: Math.round(((v.end ?? total) - v.start) * 10) / 10,
+             start: Math.round(v.start * 10) / 10, plan_start: s.start };
+  });
+  const detail = { at: new Date().toISOString(), mode: rehearsal ? 'репетиция' : 'показ', total: Math.round(total * 10) / 10,
+                   limit: speech.limit, scenes: rows };
+  $('report').hidden = false;
+  $('report').innerHTML = `<strong>${rehearsal ? 'Репетиция' : 'Показ'} окончен: ${clock(total)} из ${clock(speech.limit)}</strong>`
+    + '<table><tr><th>№</th><th>Сцена</th><th>план, с</th><th>факт, с</th><th>начало</th></tr>'
+    + rows.map((r) => `<tr><td>${r.n}</td><td>${r.title}</td><td>${r.planned}</td><td style="color:${r.actual > r.planned + 3 ? 'var(--bad)' : 'inherit'}">${r.actual}</td><td>${clock(r.start)} (план ${clock(r.plan_start)})</td></tr>`).join('')
+    + '</table><div style="color:var(--sub);font-size:13px;margin-top:6px">Времена сохранены на стенде. В файл docs/rehearsal-log.md их дописывает команда <b>make rehearsal-log</b>.</div>';
+  await act('времена сцен сохранены', () => api(key, 'POST', '/api/stage/heartbeat', { name: `rehearsal-${Date.now()}`, detail }));
+}
+
+// ------------------------------------------------------------------------------------------------- рисуем
+function render() {
+  const live = cur >= 1 && cur <= 12;
+  const s = live ? sceneInfo(cur) : null;
+  $('list').innerHTML = speech.scenes.map((x) => {
+    const v = times[x.n];
+    const took = v && v.end != null ? v.end - v.start : null;
+    const mark = took == null ? '' : `<span class="t ${took > x.end - x.start + 3 ? 'late' : 'fine'}">${Math.round(took)} с</span>`;
+    return `<li data-n="${x.n}" class="${x.n === cur ? 'on' : x.n < cur ? 'done' : ''}"><b>${x.n}</b><span class="t">${clock(x.start)}</span><span>${x.title}</span>${mark}</li>`;
+  }).join('');
+  if (!live) {
+    $('title').textContent = cur > 12 ? 'Показ окончен' : 'Готовы к показу';
+    $('meta').innerHTML = cur > 12 ? 'Дальше — вопросы жюри: 3 минуты. Слайды-ответы — в окне ведущего питча (клавиша P в окне слайдов).'
+      : 'Нажмите <kbd>Пробел</kbd> — начнётся сцена 1 и пойдёт таймер.';
+    $('say').innerHTML = ''; $('action').innerHTML = ''; $('fallback').innerHTML = ''; $('next').textContent = '';
+    $('hint').classList.remove('on');
+  } else {
+    $('title').textContent = `${cur}. ${s.title}`;
+    $('meta').textContent = `план ${clock(s.start)}–${clock(s.end)} · ${LIVE(cur) ? 'живая сцена' : 'слайды'}${backup ? ' · НА ПРОЕКТОРЕ ЗАПИСЬ' : ''}`;
+    $('say').innerHTML = '';
+    for (const line of s.say) $('say').append(Object.assign(document.createElement('li'), { textContent: line }));
+    $('action').innerHTML = s.action ? `<b>Действие:</b> ` : '';
+    if (s.action) $('action').append(s.action);
+    $('fallback').innerHTML = s.fallback ? `<b>Откат:</b> ` : '';
+    if (s.fallback) $('fallback').append(s.fallback);
+    const nx = cur < 12 ? sceneInfo(cur + 1) : null;
+    $('next').textContent = nx ? `Дальше: ${nx.n}. ${nx.title} — «${(nx.say[0] || '').slice(0, 90)}»` : 'Дальше: конец показа и вопросы жюри';
+  }
+  const a = SCENES[cur]?.action;
+  $('b-act').disabled = !a || !!fired.action;
+  $('b-act').firstChild.textContent = a ? `${a.title} ` : 'Действие сцены ';
+  $('b-backup').disabled = !LIVE(cur);
+  $('b-backup').firstChild.textContent = backup ? 'Вернуть живую картинку ' : 'Запасной кадр ';
+  document.body.classList.toggle('backup', backup);
+  $('mode').textContent = rehearsal ? 'репетиция' : 'показ';
+  $('rehearse').textContent = `Репетиция: ${rehearsal ? 'вкл' : 'выкл'}`;
+  renderState();
+  renderFlags();
+}
+
+function renderState() {
+  if (!state) return;
+  const pin = p();
+  const tr = t();
+  $('s-juror').textContent = pin ? `вошёл (${pin.client?.name || 'Гульнара'})` : 'ещё не вошёл';
+  $('s-call').textContent = !pin ? '—' : pin.on_call || pin.device?.on_call ? 'идёт' : pin.call_ended_at ? 'трубку положили' : 'нет';
+  $('s-transfer').textContent = tr ? `${money(tr.amount)} · риск ${tr.risk.score} · ${tr.status}` : 'не начат';
+  $('s-chat').textContent = tr ? `реплик: ${(tr.assistant_messages || []).length}` : '—';
+  $('s-trusted').textContent = tr?.trusted_request ? tr.trusted_request.status : '—';
+  const recs = pin?.ledger?.records || [];
+  $('s-ledger').textContent = recs.length ? `записей ${recs.length}, в блоке ${recs.filter((r) => r.status === 'done').length}${pin.ledger.flagged ? ', счёт помечен' : ''}` : '—';
+  $('s-hall').textContent = `сессий: ${(state.sessions || []).length}`;
+}
+function renderFlags() {
+  $('flags').innerHTML = '';
+  for (const k of [...SHOW_FLAGS, ...OPTIONAL_FLAGS]) {
+    const f = flags[k];
+    const li = Object.assign(document.createElement('li'), { textContent: `${f?.title || k}${OPTIONAL_FLAGS.includes(k) ? ' (по желанию)' : ''}` });
+    if (f?.enabled) li.className = 'on';
+    $('flags').append(li);
+  }
+  const on = !!flags.stage_director?.enabled;
+  $('gate').classList.toggle('on', !on);
+  $('main').hidden = !on;
+}
+
+function tick() {
+  const now = Date.now();
+  $('proj').textContent = now - projectorSeen < 4000 || projectorSeen ? 'окно проектора открыто' : 'окно проектора не открыто';
+  $('proj').className = `pill ${projectorSeen ? 'ok' : 'bad'}`;
+  if (startedAt == null || cur < 1) { $('t-scene').textContent = '0:00'; $('t-total').textContent = clock(0); return; }
+  const total = (now - startedAt) / 1000;
+  $('t-total').textContent = clock(total);
+  if (cur > 12) return;
+  const s = sceneInfo(cur);
+  const sc = SCENES[cur];
+  const inScene = (now - sceneAt) / 1000;
+  // отсчёт сцены — до её планового конца по общему таймеру: отставание предыдущих сцен видно сразу
+  const left = s.end - total;
+  $('t-scene').textContent = clock(left);
+  $('c-scene').className = `clock scene ${left < -10 ? 'bad' : left < 0 ? 'warn' : ''}`;
+  const behind = total - s.end;
+  $('c-total').className = `clock ${total > speech.limit ? 'bad' : behind > 10 ? 'bad' : behind > 0 ? 'warn' : ''}`;
+  $('l-total').textContent = behind > 0 ? `всего · отстаём на ${Math.round(behind)} с` : `всего, из ${clock(speech.limit)}`;
+  // смены внутри сцены по времени
+  let k = 0;
+  sc.cues.forEach((c, n) => { if (inScene >= c.at) k = n; });
+  if (k !== cue) { cue = k; broadcast(); }
+  // действие сцены само, если ведущий не нажал
+  if (sc.auto && !fired.action && inScene >= sc.auto) runAction();
+  // событие не пришло вовремя — подсказка про запасной кадр
+  const waiting = sc.expect && !sc.expect() && inScene >= sc.within && !backup;
+  $('hint').classList.toggle('on', !!waiting);
+  if (waiting) $('hint').textContent = `${sc.waitText}. Нажмите B — запасной кадр, и продолжайте говорить.`;
+}
+
+// ---------------------------------------------------------------------------------------------- управление
+async function loadFlags() {
+  const d = await api(key, 'GET', '/api/stage/flags');
+  flags = Object.fromEntries(d.flags.map((f) => [f.key, f]));
+  renderFlags();
+}
+async function prepare() {
+  if (cur >= 1 && cur <= 12 && !confirm('Показ уже идёт. Подготовить заново?')) return;
+  for (const k of SHOW_FLAGS) if (!flags[k]?.enabled) await act(`флаг «${flags[k]?.title || k}» включён`, () => api(key, 'POST', '/api/stage/flags', { key: k, enabled: true }));
+  await act('язык Гульнары — казахский', () => op('POST', '/settings', { lang: 'kz', view: 'scene' }));
+  await act('демо сброшено: зал начинает с чистого листа', () => op('POST', '/reset'));
+  await loadFlags();
+  restart();
+}
+
+$('open').onclick = () => window.open(`show.html#key=${encodeURIComponent(key)}`, 'sabyr-show', 'width=1280,height=720');
+$('prepare').onclick = prepare;
+$('rehearse').onclick = () => { rehearsal = !rehearsal; render(); };
+$('reset').onclick = () => { if (confirm('Сбросить демо? Все телефоны зала выйдут из сессий.')) act('демо сброшено', () => op('POST', '/reset')); };
+$('restart').onclick = restart;
+$('b-next').onclick = next;
+$('b-prev').onclick = prev;
+$('b-act').onclick = runAction;
+$('b-backup').onclick = toggleBackup;
+$('gate-on').onclick = async () => { await api(key, 'POST', '/api/stage/flags', { key: 'stage_director', enabled: true }).catch((e) => alert(e.message)); loadFlags(); };
+$('list').onclick = (e) => { const li = e.target.closest('[data-n]'); if (li && startedAt != null) enter(Number(li.dataset.n)); };
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault();   // клавиши ведут показ, а не кнопку в фокусе
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Space' || e.code === 'ArrowRight' || e.code === 'PageDown') { e.preventDefault(); next(); }
+  else if (e.code === 'ArrowLeft' || e.code === 'PageUp') { e.preventDefault(); prev(); }
+  else if (e.code === 'Enter') { e.preventDefault(); runAction(); }
+  else if (e.code === 'KeyB') toggleBackup();
+});
+
+if (!key) {
+  $('live').textContent = 'нет ключа ведущего — откройте режиссёра с пульта';
+  $('live').className = 'pill bad';
+} else {
+  speech = await (await fetch('show-speech.json', { cache: 'no-store' })).json();
+  subscribe(key, (st) => { state = st; renderState(); }, (liveNow) => {
+    $('live').textContent = liveNow ? 'стенд на связи' : 'стенд: переподключаемся…';
+    $('live').className = `pill ${liveNow ? 'ok' : 'bad'}`;
+  }, (e) => log(e.message, true));
+  await loadFlags().catch((e) => log(`флаги: ${e.message}`, true));
+  setInterval(() => loadFlags().catch(() => undefined), 15000);
+  render();
+  setInterval(tick, 250);
+  setInterval(broadcast, 1000);
+}
+window.SabyrDirector = { state: () => ({ cur, cue, backup, startedAt, times, rehearsal }), next, prev, runAction, toggleBackup, prepare };
+</script>
+</body>
+</html>

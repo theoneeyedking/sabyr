@@ -106,5 +106,10 @@ def test_tunnel_watch_heartbeat_and_readiness_row(stage, operator, ledger):
     assert r.status_code == 200
     row = ids()["tunnel_watch"]
     assert row["status"] == "ok" and "перезапусков: 1" in row["detail"]
+    # времена репетиций режиссёра хранятся такими же отметками и читаются по началу имени
+    operator.post("/api/stage/heartbeat", {"name": "rehearsal-1", "detail": {"total": 290}}, format="json")
+    assert APIClient().get("/api/stage/heartbeat?prefix=rehearsal").status_code == 403
+    got = operator.get("/api/stage/heartbeat?prefix=rehearsal").json()["rows"]
+    assert [r["name"] for r in got] == ["rehearsal-1"] and got[0]["detail"]["total"] == 290
     Heartbeat.objects.filter(name="tunnel").update(at=timezone.now() - timedelta(minutes=5))
     assert ids()["tunnel_watch"]["status"] == "warn"                     # давно не отмечался
