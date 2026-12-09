@@ -31,7 +31,9 @@
   // вызываются одной клавишей (цифра), Esc или 0 возвращает на место. Раскладка по времени — docs/speech.md.
   const SHOW = ['s-story', 's-scale', 's-exists', 's-live', 's-money', 's-deploy', 's-honest', 's-end'];
   const showMode = params.has('show');
-  const line = showMode ? SHOW.map((id) => slides.findIndex((sl) => sl.id === id)).filter((n) => n >= 0) : slides.map((_, n) => n);
+  // слайды-ответы на вопросы жюри (.qa) в основную линию не входят никогда: их выводит ведущий
+  const line = showMode ? SHOW.map((id) => slides.findIndex((sl) => sl.id === id)).filter((n) => n >= 0)
+    : slides.map((_, n) => n).filter((n) => !slides[n].classList.contains('qa'));
   const appendix = slides.map((_, n) => n).filter((n) => !line.includes(n));
   let ret = null;   // куда вернуться из приложения
   const stepped = (sl) => $$('[data-in],[data-out],[data-only]', sl);
@@ -545,6 +547,11 @@
       if (data.cmd === 'next') next();
       if (data.cmd === 'prev') prev();
       if (data.cmd === 'home') home();
+      if (data.cmd === 'appendix') {                                // слайд-ответ на вопрос жюри; «дальше» вернёт в показ
+        const idx = slides.findIndex((sl) => sl.id === data.id);
+        if (idx >= 0) { if (line.includes(i)) ret = { i, s }; go(idx, stepsOf(slides[idx]), true); }
+      }
+      if (data.cmd === 'back') back();
       if (data.cmd === 'goto') {                                    // экран режиссёра ставит нужный слайд и шаг
         const idx = slides.findIndex((sl) => sl.id === data.id);
         if (idx >= 0) go(idx, data.step === 'last' ? stepsOf(slides[idx]) : Number(data.step) || 0);
@@ -582,6 +589,15 @@
     $('#bprev').addEventListener('click', () => send('prev'));
     $('#bhome').addEventListener('click', () => send('home'));
     $('#bqa').addEventListener('click', () => { $('#qa').hidden = !$('#qa').hidden; });
+    // у каждого вопроса — кнопка, которая выводит его слайд на экран зрителей, и возврат к показу
+    $$('#qa details[data-q]').forEach((d) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'На экран', className: 'qa-show' });
+      b.addEventListener('click', (e) => { e.preventDefault(); channel?.postMessage({ type: 'cmd', cmd: 'appendix', id: d.dataset.q }); d.open = true; });
+      $('summary', d).append(' ', b);
+    });
+    const backBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Вернуться к показу', className: 'qa-show' });
+    backBtn.addEventListener('click', () => send('back'));
+    $('#qa').prepend(backBtn);
     addEventListener('keydown', (e) => {
       const k = e.key;
       if (k === 'ArrowRight' || k === ' ' || k === 'PageDown') { e.preventDefault(); send('next'); }
