@@ -61,7 +61,9 @@ def container_running(service: str) -> bool:
 
 
 def restart_tunnel(service: str) -> None:
-    subprocess.run(sp.COMPOSE + ["--profile", service, "up", "-d", "--force-recreate", service],
+    # --no-deps: пересоздаётся только туннель. Без этого compose заодно пересоздавал backend, ws и web (посреди
+    # показа — обрыв для всех телефонов), а со стендом из золотого тега ещё и подменял их образы текущими
+    subprocess.run(sp.COMPOSE + ["--profile", service, "up", "-d", "--no-deps", "--force-recreate", service],
                    cwd=ROOT, capture_output=True, text=True)
 
 
