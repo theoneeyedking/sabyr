@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sabyr — таймер репетиции</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0E1319; color: #F4F6F8;
+         font: 18px/1.4 system-ui, sans-serif; transition: background .4s; }
+  body.cue { background: #7A4A00; }
+  body.over { background: #7A1F12; }
+  main { width: min(920px, 94vw); text-align: center; }
+  .mode { letter-spacing: .08em; text-transform: uppercase; color: #9AA4B0; font-size: 18px; }
+  #clock { font-size: clamp(96px, 26vw, 300px); font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1; margin: 8px 0; }
+  #left { font-size: 28px; color: #C9D1DA; font-variant-numeric: tabular-nums; }
+  #cue { min-height: 68px; font-size: 26px; font-weight: 600; margin: 14px 0; }
+  ol { list-style: none; padding: 0; margin: 18px auto; display: grid; gap: 8px; text-align: left; width: min(640px, 100%); }
+  li { display: flex; gap: 14px; padding: 10px 14px; border-radius: 12px; background: #19212B; color: #9AA4B0; }
+  li b { font-variant-numeric: tabular-nums; color: #F4F6F8; min-width: 54px; }
+  li.done { opacity: .45; } li.next { outline: 2px solid #E2A52B; color: #F4F6F8; }
+  .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 18px; border-radius: 14px; border: 0; cursor: pointer;
+           background: #2A3644; color: #F4F6F8; }
+  button.main { background: #E2A52B; color: #14181F; }
+  .note { color: #9AA4B0; font-size: 15px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="mode" id="mode">Выступление · 5:00</div>
+  <div id="clock" role="timer" aria-live="off">0:00</div>
+  <div id="left">осталось 5:00</div>
+  <div id="cue" aria-live="assertive"></div>
+  <ol id="marks"></ol>
+  <div class="row">
+    <button class="main" id="go">Старт (пробел)</button>
+    <button id="reset">Сначала (R)</button>
+    <button id="switch">Вопросы 3:00 (Q)</button>
+    <button id="mute">Звук: вкл (M)</button>
+  </div>
+  <p class="note">Сигналы: один гудок — контрольная точка, два — осталось 30 секунд, длинный — время вышло.
+    Звук включается после первого нажатия. Контрольные точки — из <code>docs/speech.md</code>.</p>
+</main>
+<script>
+// Режимы: выступление 5:00 с контрольными точками сценария и ответы на вопросы 3:00.
+const MODES = {
+  talk: { title: 'Выступление · 5:00', total: 300, marks: [
+    { at: 100, text: 'Доброволец вошёл по QR, его экран на проекторе. Нет — отдаю телефон команды' },
+    { at: 170, text: 'Нажимаю «Данияр: Отклонить» — в любом случае' },
+    { at: 260, text: 'Перехожу к честному слайду и просьбе о пилоте' },
+  ] },
+  questions: { title: 'Вопросы · 3:00', total: 180, marks: [
+    { at: 120, text: 'Осталась минута: один короткий ответ' },
+  ] },
+};
+const $ = (id) => document.getElementById(id);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let mode = 'talk', startedAt = null, carried = 0, fired = new Set(), sound = true, ctx = null, cueUntil = 0;
+
+function beep(times, long) {
+  if (!sound) return;
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  for (let i = 0; i < times; i++) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + i * 0.32, len = long ? 1.1 : 0.2;
+    o.frequency.value = long ? 520 : 880;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+    o.connect(g).connect(ctx.destination); o.start(t0); o.stop(t0 + len + 0.05);
+  }
+}
+const elapsed = () => carried + (startedAt ? (performance.now() - startedAt) / 1000 : 0);
+
+function marks() {
+  const m = MODES[mode], e = elapsed();
+  const next = m.marks.find((x) => x.at > e);
+  $('marks').innerHTML = m.marks.map((x) =>
+    `<li class="${x.at <= e ? 'done' : x === next ? 'next' : ''}"><b>${fmt(x.at)}</b><span>${x.text}</span></li>`).join('');
+}
+function cue(text, cls) {
+  $('cue').textContent = text; cueUntil = performance.now() + 8000;
+  document.body.classList.toggle('cue', cls === 'cue');
+}
+function draw() {
+  const m = MODES[mode], e = elapsed(), left = m.total - e;
+  $('clock').textContent = fmt(e);
+  $('left').textContent = left >= 0 ? `осталось ${fmt(Math.ceil(left))}` : `перебор ${fmt(-left)}`;
+  document.body.classList.toggle('over', left < 0);
+  for (const x of m.marks) if (e >= x.at && !fired.has(x.at)) { fired.add(x.at); beep(1); cue(`${fmt(x.at)} — ${x.text}`, 'cue'); marks(); }
+  if (left <= 30 && !fired.has('30')) { fired.add('30'); beep(2); cue('Осталось 30 секунд', 'cue'); }
+  if (left <= 0 && !fired.has('end')) { fired.add('end'); beep(1, true); cue('Время вышло'); }
+  if (cueUntil && performance.now() > cueUntil && left > 0) { cueUntil = 0; $('cue').textContent = ''; document.body.classList.remove('cue'); }
+}
+function toggle() {
+  if (startedAt) { carried = elapsed(); startedAt = null; } else { startedAt = performance.now(); beep(0); ctx?.resume?.(); }
+  $('go').textContent = startedAt ? 'Пауза (пробел)' : 'Старт (пробел)';
+}
+function reset(next) {
+  mode = next || mode; startedAt = null; carried = 0; fired = new Set(); cueUntil = 0;
+  $('mode').textContent = MODES[mode].title; $('cue').textContent = ''; document.body.className = '';
+  $('go').textContent = 'Старт (пробел)';
+  $('switch').textContent = mode === 'talk' ? 'Вопросы 3:00 (Q)' : 'Выступление 5:00 (Q)';
+  marks(); draw();
+}
+$('go').onclick = toggle;
+$('reset').onclick = () => reset();
+$('switch').onclick = () => reset(mode === 'talk' ? 'questions' : 'talk');
+$('mute').onclick = () => { sound = !sound; $('mute').textContent = `Звук: ${sound ? 'вкл' : 'выкл'} (M)`; };
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'BUTTON' && e.code === 'Space') return;   // пробел на кнопке и так её нажмёт
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  if (e.code === 'KeyR') reset();
+  if (e.code === 'KeyQ') $('switch').click();
+  if (e.code === 'KeyM') $('mute').click();
+});
+setInterval(draw, 200);
+reset('talk');
+</script>
+</body>
+</html>
