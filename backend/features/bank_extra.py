@@ -37,6 +37,10 @@ def extras(stage: Stage, lang: str = "ru", accounts: list | None = None) -> dict
         out["no_questions"] = no_questions(stage)
     if flags.enabled("dispute_dossier"):
         out["dossier"] = True
+    if flags.enabled("shadow_mode"):
+        from . import shadow
+
+        out["shadow"] = shadow.cabinet(stage, lang)
     if flags.enabled("antifraud_adapter"):
         from . import antifraud
 

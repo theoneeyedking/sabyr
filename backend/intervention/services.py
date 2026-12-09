@@ -91,6 +91,12 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
     result, feats = risk.score_transfer(client, sender, recipient, amount, signals, now, flagged)
     if flags.enabled("recent_call") and rules.apply_recent_call(result, feats, signals):
         result.level = risk.level_for(result.score)   # правило «трубку положили» могло поднять риск
+    shadow_decision = None
+    if flags.enabled("shadow_mode"):
+        from features import shadow   # features читает модели перевода — импорт здесь, без цикла
+
+        # теневой режим: решение сохраняется для банка, клиент видит обычный перевод
+        shadow_decision = shadow.intercept(client, result)
 
     scheme = result.scheme
     if flagged:
@@ -119,6 +125,8 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
                 TrustedRequest.objects.create(transfer=transfer, trusted=contact.trusted)
         if result.level != "low":
             ledger.record_warning(transfer, ledger.SHOWN, warning=_warning_payload(transfer))
+        if shadow_decision is not None:
+            shadow.record(transfer, shadow_decision)
     return transfer, ledger_info
 
 

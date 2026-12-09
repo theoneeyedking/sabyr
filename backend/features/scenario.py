@@ -38,7 +38,7 @@ def set_scenario(stage: Stage, kind: str) -> DemoSession:
         sid0 = session.id
         transaction.on_commit(lambda: stage_services.send_session(sid0, {"type": "signals", "on_call": False}))
     else:
-        SessionScenario.objects.filter(session=session).delete()
+        SessionScenario.objects.filter(session=session, kind=FAKE_SHOP).delete()
     sid, stage_id = session.id, stage.id
     transaction.on_commit(lambda: stage_services.send_session(sid, {"type": "changed"}))
     transaction.on_commit(lambda: stage_services.broadcast_stage(stage_id))
@@ -46,19 +46,22 @@ def set_scenario(stage: Stage, kind: str) -> DemoSession:
 
 
 def clear(session: DemoSession | None = None) -> None:
-    rows = SessionScenario.objects.all() if session is None else SessionScenario.objects.filter(session=session)
+    rows = SessionScenario.objects.filter(kind=FAKE_SHOP)
+    if session is not None:
+        rows = rows.filter(session=session)
     rows.delete()
 
 
 def stage_view(stage: Stage) -> dict:
-    row = SessionScenario.objects.filter(session_id=stage.pinned_id).first() if stage.pinned_id else None
+    row = (SessionScenario.objects.filter(session_id=stage.pinned_id, kind=FAKE_SHOP).first()
+           if stage.pinned_id else None)
     return {"kind": row.kind if row else None}
 
 
 def client_view(client: Client) -> dict:
     """Что телефону подставить в форму перевода. Получатель — тот же счёт сессии, что и в основном сценарии."""
     row = (SessionScenario.objects.select_related("session__scam_account", "session__stage")
-           .filter(session__client=client).first())
+           .filter(session__client=client, kind=FAKE_SHOP).first())
     # сценарий действует только для сессии «на экране»: сняли с экрана — телефон возвращается к основному
     if row is None or row.session.stage.pinned_id != row.session_id:
         return {"kind": None}

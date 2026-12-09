@@ -190,6 +190,34 @@ const FEATURES = {
       await desk.context().close();
     },
   },
+  // E1. Теневой режим: тот же перевод, что в основном сценарии, проходит без паузы; решение Sabyr — в кабинете банка
+  shadow_mode: {
+    title: 'E1 Теневой режим', flags: ['shadow_mode'],
+    async run({ page, browser, code, shot, note }) {
+      await openTransfer(page, code);
+      const st0 = await op('POST', `/api/stage/${code}/shadow`, { on: true });
+      must(st0.shadow && st0.shadow.on === true, 'пульт не включил теневой режим');
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('input-amount'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      await shot('before');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('screen-confirm'), { timeout: 60000 });       // обычное подтверждение, не пауза
+      must(!(await page.$(tid('screen-sabyr'))) && !(await page.$(tid('reasons'))), 'клиент в теневом режиме увидел предупреждение');
+      await shot('phone');
+      const desk = await deskPage(browser, '/stage/bank.html?tab=shadow');
+      await desk.waitForSelector('#pane-shadow:not(.hidden) .sh-row', { timeout: 30000 });
+      const would = await desk.$eval('.sh-row .would', (el) => el.textContent.trim());
+      must(/поставил бы на паузу/.test(would), `в журнале теневого режима: ${would}`);
+      must((await desk.$$('.sh-row .t-reasons li')).length === 3, 'в журнале не три причины');
+      note(would);
+      await shot('after', desk);
+      // «теневой прогон» с пульта добавляет вторую запись без участия телефона
+      await op('POST', `/api/stage/${code}/shadow-run`);
+      await desk.waitForFunction(() => document.querySelectorAll('.sh-row').length === 2, null, { timeout: 30000 });
+      await desk.context().close();
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

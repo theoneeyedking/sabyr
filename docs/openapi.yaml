@@ -655,6 +655,64 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/{code}/shadow:
+    post:
+      operationId: stage_shadow_create
+      description: Включён — переводы добровольца оцениваются как обычно, но проходят
+        без предупреждения; решение Sabyr видно только в кабинете банка.
+      summary: Теневой режим для сессии «на экране» (флаг shadow_mode)
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageShadowRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageShadowRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageShadowRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/shadow-run:
+    post:
+      operationId: stage_shadow_run_create
+      description: 'Стенд сам проводит проверку перевода сессии «на экране» в теневом
+        режиме: оценка та же, клиенту ничего не показано, решение — в журнале теневого
+        режима кабинета банка.'
+      summary: 'Теневой прогон: перевод героини на счёт мошенника в теневом режиме
+        (флаг shadow_mode)'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}/trusted:
     post:
       operationId: stage_trusted_create
@@ -1586,6 +1644,13 @@ components:
           $ref: '#/components/schemas/ViewEnum'
         sound:
           type: boolean
+    StageShadowRequest:
+      type: object
+      properties:
+        'on':
+          type: boolean
+      required:
+      - 'on'
     StageTrustedRequest:
       type: object
       properties:

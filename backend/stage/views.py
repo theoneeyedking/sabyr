@@ -203,6 +203,43 @@ def scenario(request, code):
     return Response(services.stage_state(stage))
 
 
+@extend_schema(summary="Теневой режим для сессии «на экране» (флаг shadow_mode)", tags=TAG, auth=[],
+               description="Включён — переводы добровольца оцениваются как обычно, но проходят без предупреждения; "
+                           "решение Sabyr видно только в кабинете банка.",
+               request=inline_serializer("StageShadowRequest", {"on": serializers.BooleanField()}),
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def shadow(request, code):
+    from features import shadow as sh   # features читает модели сцены — импорт здесь, без цикла
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("shadow_mode")
+    data = parse(inline_serializer("StageShadowIn", {"on": serializers.BooleanField()}), request.data)
+    with transaction.atomic():
+        sh.set_mode(stage, data["on"])
+    return Response(services.stage_state(stage))
+
+
+@extend_schema(summary="Теневой прогон: перевод героини на счёт мошенника в теневом режиме (флаг shadow_mode)",
+               tags=TAG, auth=[], request=None, responses={200: OpenApiTypes.OBJECT},
+               description="Стенд сам проводит проверку перевода сессии «на экране» в теневом режиме: оценка та же, "
+                           "клиенту ничего не показано, решение — в журнале теневого режима кабинета банка.")
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def shadow_run(request, code):
+    from features import shadow as sh
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("shadow_mode")
+    sh.run(stage)
+    return Response(services.stage_state(stage))
+
+
 @extend_schema(summary="Ответ колл-центра банка для баннера в приложении (флаг call_banner)", tags=TAG, auth=[],
                description="На стенде ведущий отвечает за колл-центр: «банк сейчас звонит клиенту» или нет.",
                request=inline_serializer("StageCallCenterRequest", {"bank_calling": serializers.BooleanField()}),
@@ -303,6 +340,10 @@ def flags(request):
             from features import callcenter as cc
 
             cc.clear()   # флаг выключили — ответ колл-центра возвращается к «банк не звонит»
+        if not flag_service.enabled("shadow_mode"):
+            from features import shadow as sh
+
+            sh.clear()
         if not flag_service.enabled("fake_shop"):
             from features import scenario as sc
 

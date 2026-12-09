@@ -19,3 +19,13 @@ class SessionScenario(models.Model):
     session = models.OneToOneField("stage.DemoSession", on_delete=models.CASCADE, related_name="scenario")
     kind = models.CharField(max_length=32)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class ShadowDecision(models.Model):
+    """E1. Теневой режим: что Sabyr решил бы по переводу, который клиенту показали как обычный."""
+    transfer = models.OneToOneField("bank.Transfer", on_delete=models.CASCADE, related_name="shadow")
+    score = models.PositiveSmallIntegerField()
+    level = models.CharField(max_length=8)          # какой уровень был бы: medium — предупреждение, high — пауза
+    scheme = models.CharField(max_length=32, blank=True)
+    detail = models.JSONField(default=dict)         # причины и оценки сторон, как их вернула модель
+    created_at = models.DateTimeField(auto_now_add=True)
