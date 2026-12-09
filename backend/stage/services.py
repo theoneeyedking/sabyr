@@ -230,8 +230,9 @@ def apply_session_signals(client: Client, signals: dict) -> dict:
     session = DemoSession.objects.filter(client=client).first()
     if session is None:
         return signals
+    signals = {k: v for k, v in signals.items() if k != "recent_call_seconds"}   # на сцене время знает сервер
     if session.on_call:
-        signals = {**signals, "on_call": True}
+        signals["on_call"] = True
     if session.call_ended_at and not session.on_call and not session.device_call and flag_service.enabled("recent_call"):
         signals = {**signals, "recent_call_seconds": round((timezone.now() - session.call_ended_at).total_seconds())}
     return signals

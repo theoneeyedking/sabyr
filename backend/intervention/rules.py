@@ -10,6 +10,8 @@ RECENT_CALL — «трубку положили». Блокировка пере
 """
 from __future__ import annotations
 
+import math
+
 from django.conf import settings
 
 RECENT_CALL = "RECENT_CALL"
@@ -24,7 +26,7 @@ def recent_call_reason(seconds: float) -> dict:
     return {
         "code": RECENT_CALL, "weight": None, "rule": True,
         "ru": f"Вы начали перевод через {minutes} мин после телефонного разговора, а получатель для вас новый",
-        "kz": f"Телефонмен сөйлескеннен кейін {minutes} минуттан соң аударым жасап жатырсыз, ал алушы сізге бейтаныс",
+        "kz": f"Телефонмен сөйлескеннен кейін {minutes} минут өткенде аударым жасап жатырсыз, ал алушы сіз үшін жаңа",
     }
 
 
@@ -33,6 +35,8 @@ def apply_recent_call(result, feats: dict, signals: dict) -> bool:
     seconds = signals.get("recent_call_seconds")
     if seconds is None or signals.get("on_call"):
         return False   # звонок идёт прямо сейчас — это уже видит модель (ON_CALL) и блокировка подтверждения
+    if not isinstance(seconds, (int, float)) or not math.isfinite(seconds):
+        return False
     if seconds < 0 or seconds > settings.SABYR["RECENT_CALL_MINUTES"] * 60:
         return False
     if feats.get("s_new_recipient") != 1:
@@ -43,6 +47,9 @@ def apply_recent_call(result, feats: dict, signals: dict) -> bool:
              else RECENT_CALL_WARN_FLOOR)
     result.score = max(result.score, floor)
     result.rules.append(RECENT_CALL)
-    # причина правила — первой; всего по-прежнему не больше трёх
-    result.reasons = [recent_call_reason(seconds)] + [r for r in result.reasons if r["code"] != RECENT_CALL][:2]
+    # причина правила — первой, но после отметки реестра (она всегда главная); всего по-прежнему не больше трёх
+    rest = [r for r in result.reasons if r["code"] != RECENT_CALL]
+    head = [r for r in rest if r["code"] == "LEDGER_FLAG"]
+    tail = [r for r in rest if r["code"] != "LEDGER_FLAG"]
+    result.reasons = (head + [recent_call_reason(seconds)] + tail)[:3]
     return True

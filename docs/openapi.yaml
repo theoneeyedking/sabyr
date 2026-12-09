@@ -1360,6 +1360,7 @@ components:
         recent_call_seconds:
           type: number
           format: double
+          maximum: 86400
           minimum: 0
           nullable: true
           description: 'Секунд с конца последнего звонка (флаг recent_call: правило

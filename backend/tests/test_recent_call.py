@@ -41,6 +41,11 @@ def test_rule_floors_and_reason_order():
     assert [r["code"] for r in calm.reasons] == ["RECENT_CALL", "A", "B"]     # правило первым, всего три
     assert calm.reasons[0]["rule"] is True and "2 мин" in calm.reasons[0]["ru"] and "2 минут" in calm.reasons[0]["kz"]
 
+    flagged = _result()
+    flagged.reasons[1]["code"] = "LEDGER_FLAG"
+    rules.apply_recent_call(flagged, {"s_new_recipient": 1, "s_amount_ratio": 1}, {"recent_call_seconds": 60})
+    assert [r["code"] for r in flagged.reasons] == ["LEDGER_FLAG", "RECENT_CALL", "A"]   # отметка реестра — главная
+
     big = _result()
     rules.apply_recent_call(big, {"s_new_recipient": 1, "s_amount_ratio": 40}, {"recent_call_seconds": 30})
     assert big.score == rules.RECENT_CALL_PAUSE_FLOOR
@@ -55,6 +60,8 @@ def test_rule_floors_and_reason_order():
     ({"s_new_recipient": 1, "s_amount_ratio": 40}, {"recent_call_seconds": 31 * 60}),     # звонок был давно
     ({"s_new_recipient": 1, "s_amount_ratio": 40}, {"recent_call_seconds": 60, "on_call": True}),  # звонок ещё идёт
     ({"s_new_recipient": 1, "s_amount_ratio": 40}, {}),                                    # сигнала нет
+    ({"s_new_recipient": 1, "s_amount_ratio": 40}, {"recent_call_seconds": float("nan")}),
+    ({"s_new_recipient": 1, "s_amount_ratio": 40}, {"recent_call_seconds": float("inf")}),
 ])
 def test_rule_does_not_fire(feats, signals):
     r = _result()
@@ -112,3 +119,20 @@ def test_clean_recipient_after_call_gets_a_warning(stage, operator, ledger):
     assert after["risk"]["reasons"][0]["code"] == "RECENT_CALL"
     assert after["risk"]["score"] >= max(before["risk"]["score"], rules.RECENT_CALL_WARN_FLOOR)
     assert after["risk"]["level"] in ("medium", "high")
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", -1, 10 ** 9])
+def test_bad_signal_is_a_400_not_a_500(stage, ledger, bad):
+    api, body = join(stage)
+    r = check(api, body["recipient"], {"on_call": False, "screen_share": False, "session_seconds": 45,
+                                       "recent_call_seconds": bad})
+    assert r.status_code == 400
+
+
+def test_client_value_is_ignored_on_stage(stage, ledger):
+    """На сцене время конца звонка знает сервер: телефон не может «придумать» недавний звонок."""
+    flags.set_flag("recent_call", True)
+    api, body = join(stage)
+    r = check(api, body["recipient"], {"on_call": False, "screen_share": False, "session_seconds": 45,
+                                       "recent_call_seconds": 30}).json()
+    assert "RECENT_CALL" not in [x["code"] for x in r["risk"]["reasons"]]

@@ -1,3 +1,5 @@
+import math
+
 from rest_framework import serializers
 
 
@@ -8,9 +10,16 @@ class SignalsSerializer(serializers.Serializer):
                                              help_text="Секунд от входа в приложение до перевода")
     source = serializers.CharField(required=False, allow_blank=True, max_length=16,
                                    help_text="native — сигнал от устройства, demo — из демо-меню")
-    recent_call_seconds = serializers.FloatField(required=False, allow_null=True, min_value=0,
+    recent_call_seconds = serializers.FloatField(required=False, allow_null=True, min_value=0, max_value=86400,
                                                  help_text="Секунд с конца последнего звонка (флаг recent_call: "
                                                            "правило «трубку положили»); без флага не учитывается")
+
+
+    def validate_recent_call_seconds(self, value):
+        # float("nan") проходит сравнение с min_value/max_value — отсекаем явно
+        if value is not None and not math.isfinite(value):
+            raise serializers.ValidationError("Нужно конечное число секунд")
+        return value
 
 
 class CheckRequestSerializer(serializers.Serializer):

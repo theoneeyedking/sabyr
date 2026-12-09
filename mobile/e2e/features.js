@@ -4,8 +4,9 @@
 //   STAGE_URL=https://….trycloudflare.com STAGE_KEY=… node e2e/features.js [ключ функции …]
 //
 // Для каждой функции: все флаги выключены → включается её флаг → сценарий функции на каждом устройстве
-// (скриншоты «до» и «после») → флаг выключается, демо сбрасывается. Итог — FEATURE_OUT/results.json и строка
+// (скриншоты «до» и «после») → флаг выключается, демо сбрасывается. Итог — FEATURE_OUT/results-<функции>.json и строка
 // «работает / дефект» на устройство. Без аргументов идут все функции по порядку.
+// ВНИМАНИЕ: скрипт выключает все флаги и сбрасывает демо — в день показа после настройки флагов не запускать.
 //
 // Переменные: FEATURE_DEVICES («iPhone SE,iPhone 15,Pixel 7»), FEATURE_OUT (каталог скриншотов),
 //   FEATURE_CDP — адрес отладки настоящего Chrome на эмуляторе Android (устройство «Android Chrome»).
@@ -48,13 +49,6 @@ async function openTransfer(page, code) {
   await page.goto(`${BASE}/demo/${code}`, { timeout: 90000 });
   await page.waitForSelector(tid('screen-home'), { timeout: 90000 });
 }
-async function startTransfer(page, amount = '1500000') {
-  await page.click(tid('tile-transfer'));
-  await page.waitForSelector(tid('input-account'), { timeout: 30000 });
-  await page.fill(tid('input-amount'), amount);
-  await page.click(tid('transfer-continue'));
-  await page.waitForSelector(tid('reasons'), { timeout: 60000 });
-}
 const reasonTexts = (page) => page.$$eval(tid('reason'), (els) => els.map((e) => e.textContent.trim()));
 
 // ---------------------------------------------------------------- функции
@@ -75,7 +69,6 @@ const FEATURES = {
       await page.waitForSelector(tid('reasons'), { timeout: 60000 });
       await page.waitForSelector(tid('trusted-pending'), { timeout: 30000 });
       const texts = await reasonTexts(page);
-      must(/разговор|звонк|сөйлес|қоңырау/i.test(texts[0] || ''), `первая причина не про недавний звонок: ${texts[0]}`);
       must(!(await page.$(tid('call-warning'))), 'плашка «Идёт звонок» осталась после конца звонка');
       const st = await op('GET', `/api/stage/${code}`);
       const first = st.pinned.transfer.risk.reasons[0];

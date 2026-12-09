@@ -220,13 +220,13 @@ function left(iso) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-// Момент для зала: телефон сам сообщил о начале звонка — крупная плашка на несколько секунд.
 /** «Трубку положили» (флаг recent_call): сколько прошло с конца звонка; пусто — флаг выключен или звонка не было. */
 function hungUp(p) {
   if (!state.flags?.recent_call || !p.call_ended_at || p.on_call || p.device?.on_call) return '';
   const sec = Math.max(0, Math.round((Date.now() - new Date(p.call_ended_at)) / 1000));
   return sec < 60 ? `${sec} с назад` : `${Math.round(sec / 60)} мин назад`;
 }
+// Момент для зала: телефон сам сообщил о начале звонка — крупная плашка на несколько секунд.
 let lastDevice = { id: null, call: false };
 let flashTimer = null;
 function flashDevice(sessionId, call) {
@@ -472,7 +472,9 @@ function renderAct2(p, act) {
 }
 
 function tick() {
-  const t = state?.pinned?.transfer;
+  const p = state?.pinned;
+  if (p && hungUp(p)) $('call').textContent = `Трубку положили · ${hungUp(p)}`;   // счётчик идёт между событиями
+  const t = p?.transfer;
   const final = t && ['confirmed', 'cancelled', 'declined'].includes(t.status);
   $('cooldown').textContent = !t || !t.cooldown_until ? '—' : final ? 'остановлено' : left(t.cooldown_until);
   const tr = t?.trusted_request;

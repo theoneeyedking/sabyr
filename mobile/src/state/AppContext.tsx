@@ -88,6 +88,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const flagsSeq = useRef(0);
   const sessionStart = useRef(Date.now());
+  const wasOnCall = useRef(false);
+  const callEndedAt = useRef<number | null>(null);
 
   const api = useMemo(() => createApi({ baseUrl: apiUrl, token, lang }), [apiUrl, token, lang]);
 
@@ -243,6 +245,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     setClient(null);
     setDemo({ onCall: false, screenShare: false });
+    // сброс переключателя «звонок» при выходе — не «конец звонка»: следующий вход не наследует его
+    wasOnCall.current = false;
+    callEndedAt.current = null;
     setPrefillAccount(null);
     setStage(null);
     void AsyncStorage.multiRemove([KEYS.token, KEYS.stage]).catch(() => {});
@@ -461,8 +466,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // «Трубку положили» (флаг recent_call): запоминаем, когда закончился последний звонок — настоящий или из демо-меню.
   const callNow = device.callActive === true || demo.onCall;
-  const wasOnCall = useRef(false);
-  const callEndedAt = useRef<number | null>(null);
   useEffect(() => {
     if (wasOnCall.current && !callNow) callEndedAt.current = Date.now();
     wasOnCall.current = callNow;
