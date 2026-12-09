@@ -239,7 +239,7 @@ function render() {
 
   const af = data.antifraud;
   $('af').classList.toggle('hidden', !af);
-  if (af) $('af').textContent = af.connected ? `Антифрод-центр: подключён (${af.adapter})` : `Антифрод-центр: не подключён — ${af.note}`;
+  if (af) $('af').textContent = af.connected ? `Антифрод-центр: подключён (${af.adapter})` : `Антифрод-центр: не подключён — ${af.note}${af.adapter === 'test_stub' ? ' (тестовая заглушка)' : ''}`;
 
   $('feed').innerHTML = data.feed.length ? data.feed.map(row).join('')
     : '<div class="empty"><b>Пока тихо</b>Лента заполнится, как только кто-нибудь из зала начнёт перевод. Здесь нет заготовленных строк — только то, что происходит на стенде сейчас.</div>';

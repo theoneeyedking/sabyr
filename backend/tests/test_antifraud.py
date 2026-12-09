@@ -44,7 +44,7 @@ def test_stub_never_invents_a_mark():
         mark = stub.check_recipient(number)
         assert mark.status == antifraud.NOT_CONNECTED and mark.connected is False
         assert mark.note == "нужен доступ банка"
-    assert stub.check_recipient("x", "kz").note == "банктің қолжетімділігі қажет"
+    assert stub.check_recipient("x", "kz").note == "банк берген рұқсат қажет"
     receipt = stub.report_attempt("t", "x")
     assert receipt.sent is False and receipt.note == "нужен доступ банка"
 

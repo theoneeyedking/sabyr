@@ -68,3 +68,25 @@ def test_fake_shop_is_caught_by_recipient_model_without_a_call(stage, operator, 
     operator.post("/api/stage/flags", {"key": "fake_shop", "enabled": False}, format="json")
     operator.post("/api/stage/flags", {"key": "fake_shop", "enabled": True}, format="json")
     assert api.get("/api/scenario").json() == {"kind": None}
+
+
+def test_not_during_a_call_and_a_new_call_ends_the_scenario(stage, operator, ledger):
+    flags.set_flag("fake_shop", True)
+    api, _ = join(stage)
+    operator.post(f"/api/stage/{stage.code}/call", {"on_call": True}, format="json")
+    r = operator.post(f"/api/stage/{stage.code}/scenario", {"kind": "fake_shop"}, format="json")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "call_active"      # посреди звонка не включается
+    operator.post(f"/api/stage/{stage.code}/call", {"on_call": False}, format="json")
+    operator.post(f"/api/stage/{stage.code}/scenario", {"kind": "fake_shop"}, format="json")
+    state = operator.post(f"/api/stage/{stage.code}/call", {"on_call": True}, format="json").json()
+    assert state["scenario"] == {"kind": None} and api.get("/api/scenario").json() == {"kind": None}
+
+
+def test_scenario_only_for_the_session_on_screen(stage, operator, ledger):
+    flags.set_flag("fake_shop", True)
+    first, _ = join(stage)
+    _, other = join(stage)
+    operator.post(f"/api/stage/{stage.code}/scenario", {"kind": "fake_shop"}, format="json")
+    assert first.get("/api/scenario").json()["kind"] == "fake_shop"
+    operator.post(f"/api/stage/{stage.code}/pin", {"session_id": other["session_id"]}, format="json")
+    assert first.get("/api/scenario").json() == {"kind": None}

@@ -14,8 +14,12 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Protocol
 
+import logging
+
 from django.conf import settings
 from django.utils.module_loading import import_string
+
+log = logging.getLogger(__name__)
 
 # статусы отметки центра для счёта получателя
 NOT_CONNECTED = "not_connected"   # источник не подключён — ответа нет
@@ -23,7 +27,7 @@ CLEAR = "clear"                   # центр ответил: счёта в б�
 ATTEMPTS = "attempts_base"        # счёт в базе о попытках (по заявлениям клиентов)
 EVENTS = "events_base"            # счёт в базе о событиях (подтверждённые хищения)
 
-NEEDS_ACCESS = {"ru": "нужен доступ банка", "kz": "банктің қолжетімділігі қажет"}
+NEEDS_ACCESS = {"ru": "нужен доступ банка", "kz": "банк берген рұқсат қажет"}
 
 
 @dataclass(frozen=True)
@@ -76,7 +80,12 @@ class TestStub:
 
 def adapter() -> AntifraudCenter:
     path = settings.SABYR.get("ANTIFRAUD_ADAPTER") or "features.antifraud.TestStub"
-    return import_string(path)()
+    try:
+        return import_string(path)()
+    except ImportError:
+        # опечатка в настройке не должна ронять кабинет банка: остаётся честное «не подключён»
+        log.error("ANTIFRAUD_ADAPTER=%s не загружается — работает тестовая заглушка", path)
+        return TestStub()
 
 
 def summary(lang: str = "ru") -> dict:

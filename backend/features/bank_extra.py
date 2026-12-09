@@ -31,7 +31,7 @@ def no_questions(stage: Stage) -> dict:
     return {"checked": checked, "passed": len(passed), "share": round(100 * len(passed) / checked) if checked else None}
 
 
-def extras(stage: Stage, lang: str = "ru") -> dict:
+def extras(stage: Stage, lang: str = "ru", accounts: list | None = None) -> dict:
     out = {}
     if flags.enabled("no_questions_rate"):
         out["no_questions"] = no_questions(stage)
@@ -41,7 +41,9 @@ def extras(stage: Stage, lang: str = "ru") -> dict:
         from . import antifraud
 
         out["antifraud"] = antifraud.summary(lang)
-        # место под отметку центра — у каждого помеченного счёта (номера счетов по хэшу)
+        # место под отметку центра — только у счетов, которые кабинет показывает (помеченных): о прочих
+        # счетах центр не спрашиваем
+        shown = {a["hash"] for a in accounts or []}
         numbers = {hashing.account_hash(n): n for n in stage.sessions.values_list("scam_account__number", flat=True)}
-        out["account_marks"] = {h: antifraud.recipient_mark(n, lang) for h, n in numbers.items()}
+        out["account_marks"] = {h: antifraud.recipient_mark(n, lang) for h, n in numbers.items() if h in shown}
     return out

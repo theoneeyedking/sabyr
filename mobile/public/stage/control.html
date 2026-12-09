@@ -194,7 +194,7 @@ function render() {
   $('sound').textContent = state.sound ? 'Звуки на сцене: вкл' : 'Звуки на сцене: выкл';
   $('lang').value = state.lang;
   $('scenario-row').classList.toggle('hidden', !state.scenario);
-  $('fake-shop').disabled = !state.pinned;
+  $('fake-shop').disabled = !state.pinned || !!state.pinned.on_call || !!state.pinned.device?.on_call;
   $('fake-shop').classList.toggle('on', state.scenario?.kind === 'fake_shop');
   $('fake-shop').textContent = state.scenario?.kind === 'fake_shop' ? '🛒 «Фейковый магазин» включён — вернуть основной сценарий' : '🛒 Сценарий «Фейковый магазин»';
   $('callcenter-row').classList.toggle('hidden', !state.callcenter);

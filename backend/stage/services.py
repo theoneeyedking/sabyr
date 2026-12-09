@@ -436,6 +436,11 @@ def set_on_call(stage: Stage, on_call: bool) -> DemoSession:
         session.call_ended_at = timezone.now()   # «трубку положили»
     session.on_call = on_call
     session.save(update_fields=["on_call", "call_ended_at"])
+    if on_call and flag_service.enabled("fake_shop"):
+        from features import scenario   # звонок начался — сценарий «без звонка» больше не действует
+
+        scenario.clear(session)
+        transaction.on_commit(lambda: send_session(session.id, {"type": "changed"}))
     transaction.on_commit(lambda: send_session(session.id, {"type": "signals", "on_call": on_call}))
     transaction.on_commit(lambda: broadcast_stage(stage.id))
     return session

@@ -126,7 +126,8 @@ def bank(request, code):
     from features import bank_extra   # features читает модели сцены — импорт здесь, без цикла
 
     stage = _operator_stage(request, code)
-    return Response({**bank_cabinet.bank_feed(stage, stage.lang), **bank_extra.extras(stage, stage.lang)})
+    feed = bank_cabinet.bank_feed(stage, stage.lang)
+    return Response({**feed, **bank_extra.extras(stage, stage.lang, feed["accounts"])})
 
 
 @extend_schema(summary="Досье спора по переводу демо-сессии (флаг dispute_dossier)", tags=TAG, auth=[],

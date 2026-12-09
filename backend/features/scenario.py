@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.db import transaction
 
 from bank.models import Client
+from intervention.services import InterventionError
 from stage.models import DemoSession, Stage
 
 from .models import SessionScenario
@@ -26,22 +27,27 @@ def set_scenario(stage: Stage, kind: str) -> DemoSession:
 
     session = stage_services.pinned_session(stage)
     if kind == FAKE_SHOP:
+        if session.on_call or session.device_call:
+            # посреди звонка сценарий не включаем: иначе случайное нажатие сняло бы запрет подтверждения
+            raise InterventionError("call_active", "Сначала завершите звонок", status=409)
         # звонка нет и не было: иначе сработало бы правило «трубку положили», а сценарий — про схему без звонка
         session.on_call = False
         session.call_ended_at = None
         session.save(update_fields=["on_call", "call_ended_at"])
         SessionScenario.objects.update_or_create(session=session, defaults={"kind": FAKE_SHOP})
+        sid0 = session.id
+        transaction.on_commit(lambda: stage_services.send_session(sid0, {"type": "signals", "on_call": False}))
     else:
         SessionScenario.objects.filter(session=session).delete()
     sid, stage_id = session.id, stage.id
-    transaction.on_commit(lambda: stage_services.send_session(sid, {"type": "signals", "on_call": False}))
     transaction.on_commit(lambda: stage_services.send_session(sid, {"type": "changed"}))
     transaction.on_commit(lambda: stage_services.broadcast_stage(stage_id))
     return session
 
 
-def clear() -> None:
-    SessionScenario.objects.all().delete()
+def clear(session: DemoSession | None = None) -> None:
+    rows = SessionScenario.objects.all() if session is None else SessionScenario.objects.filter(session=session)
+    rows.delete()
 
 
 def stage_view(stage: Stage) -> dict:
@@ -51,7 +57,9 @@ def stage_view(stage: Stage) -> dict:
 
 def client_view(client: Client) -> dict:
     """Что телефону подставить в форму перевода. Получатель — тот же счёт сессии, что и в основном сценарии."""
-    row = SessionScenario.objects.select_related("session__scam_account").filter(session__client=client).first()
-    if row is None:
+    row = (SessionScenario.objects.select_related("session__scam_account", "session__stage")
+           .filter(session__client=client).first())
+    # сценарий действует только для сессии «на экране»: сняли с экрана — телефон возвращается к основному
+    if row is None or row.session.stage.pinned_id != row.session_id:
         return {"kind": None}
     return {"kind": row.kind, "amount": str(PREPAYMENT), "recipient": row.session.scam_account.number}

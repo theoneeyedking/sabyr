@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
@@ -40,14 +40,25 @@ export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
   // Сценарий «Фейковый магазин» (флаг fake_shop): пульт выбрал схему без звонка — в форме сумма предоплаты.
   // Подставляется только в пустое поле: то, что человек уже набрал, не трогаем.
   const [scenario, setScenario] = useState<string | null>(null);
+  const prefilled = useRef<string | null>(null);   // сумма, которую подставили мы: один раз на включение сценария
   const scenarioOn = !!flags.fake_shop && stage?.role === 'client';
   useEffect(() => {
-    if (!scenarioOn) { setScenario(null); return undefined; }
+    const drop = () => {
+      setScenario(null);
+      const was = prefilled.current;
+      prefilled.current = null;
+      if (was) setAmount((v) => (v === was ? '' : v));   // сценарий сняли — нашу сумму убираем, чужую не трогаем
+    };
+    if (!scenarioOn) { drop(); return undefined; }
     let alive = true;
     api.scenario().then((r) => {
       if (!alive) return;
+      if (r.kind !== 'fake_shop' || !r.amount) { drop(); return; }
       setScenario(r.kind);
-      if (r.kind === 'fake_shop' && r.amount) setAmount((v) => v || formatAmountInput(String(Math.round(Number(r.amount)))));
+      if (prefilled.current) return;
+      const text = formatAmountInput(String(Math.round(Number(r.amount))));
+      prefilled.current = text;
+      setAmount((v) => v || text);
     }).catch(() => { if (alive) setScenario(null); });
     return () => { alive = false; };
   }, [scenarioOn, api, stageTick]);
