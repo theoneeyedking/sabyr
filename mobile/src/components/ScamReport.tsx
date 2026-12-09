@@ -34,7 +34,7 @@ export function ScamReportBlock({ transferId, report, onReported }: {
       <View style={styles.box} testID="scammed-done">
         <View style={styles.row}>
           <Icon name="check" size={20} color={colors.accent} stroke={2.4} />
-          <Text style={styles.doneText}>{t('scam.done')}</Text>
+          <Text style={styles.doneText}>{t(report.account_marked === false ? 'scam.doneDemo' : 'scam.done')}</Text>
         </View>
         {/* ссылка открывается сразу по нажатию: Safari не откроет вкладку после ожидания ответа сервера */}
         <PressableScale

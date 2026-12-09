@@ -305,7 +305,7 @@ def test_health_report(stage, operator, ledger, settings):
     settings.LLM_API_KEY, settings.LLM_DAILY_LIMIT = "k", 200
     body = operator.get("/api/stage/health").json()
     checks = {c["id"]: c for c in body["checks"]}
-    assert set(checks) == {"backend", "seed", "redis", "ledger", "llm", "stage"}
+    assert set(checks) == {"backend", "seed", "redis", "ledger", "llm", "stage", "secrets"}
     assert checks["seed"]["status"] == "ok" and checks["ledger"]["status"] == "ok"
     assert checks["llm"]["status"] == "ok" and checks["llm"]["left"] == 200
     assert body["status"] in ("ok", "warn")                     # без Redis в тестах — предупреждение, не отказ

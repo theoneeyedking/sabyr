@@ -161,7 +161,7 @@ export type SafeState = {
 };
 
 /** Сообщение «Меня обманули»: когда отправлено и ссылка на черновик заявления (живёт 15 минут). */
-export type ScamReport = { transfer_id: string; reported_at: string; statement_url: string };
+export type ScamReport = { transfer_id: string; reported_at: string; statement_url: string; account_marked?: boolean };
 
 /** Предупреждение владельцу счёта, похожего на транзитный (правила, без языковой модели). */
 export type RecipientGuard = {

@@ -66,10 +66,6 @@ def _refusal(client: Client, transfer: Transfer, session=_UNSET) -> tuple[str, s
         start, scam_account_id = session
         if transfer.created_at < start:
             return "seeded_history", "Это перевод из заготовленной истории демо — сообщить можно о своём переводе", 400
-        # остальные счета демо (Данияр, получатели из истории) общие для всех сессий зала: их отметка в реестре
-        # пережила бы сброс и изменила бы риск у других зрителей. Свой счёт мошенника у каждой сессии отдельный
-        if transfer.recipient_account_id != scam_account_id:
-            return "shared_account", "В демо сообщить можно о переводе на счёт из сценария", 400
     return None
 
 
@@ -79,7 +75,16 @@ def _link(transfer: Transfer) -> str:
 
 def _view(report: ScamReport) -> dict:
     return {"transfer_id": str(report.transfer_id), "reported_at": report.created_at.isoformat(),
-            "statement_url": _link(report.transfer)}
+            "statement_url": _link(report.transfer),
+            # False — только в живом демо: счёт общий для всех зрителей, отметку в реестр не ставим
+            "account_marked": bool(report.transfer.features.get("_fraud_reported"))}
+
+
+def _shared_demo_account(client: Client, transfer: Transfer) -> bool:
+    """Живое демо: получатели из истории (и счёт Данияра) общие для всех сессий зала. Отметка такого счёта в
+    реестре пережила бы сброс и изменила бы риск у других зрителей; свой счёт мошенника у сессии отдельный."""
+    session = _session(client)
+    return session is not None and transfer.recipient_account_id != session[1]
 
 
 @transaction.atomic
@@ -98,7 +103,9 @@ def report(client: Client, transfer_id) -> dict:
 
     from ledgerclient.models import WarningEvidence
 
-    if WarningEvidence.objects.filter(transfer=transfer).exists():
+    if _shared_demo_account(client, transfer):
+        pass   # сообщение и черновик заявления — есть, отметки счёта нет (см. _shared_demo_account)
+    elif WarningEvidence.objects.filter(transfer=transfer).exists():
         intervention._flag_as_reported(transfer)
     else:
         # предупреждения по этому переводу не было — отпечаток «показанного предупреждения» в реестр не пишем,

@@ -80,7 +80,7 @@ def test_safe_pause_alone_does_not_flag_the_recipient(stage, ledger):
     assert not KnownFlag.objects.filter(account=son).exists()            # сейф остановил — о получателе это ничего не говорит
 
 
-def test_demo_viewer_can_report_only_the_session_scam_account(stage, ledger):
+def test_demo_viewer_reports_a_shared_account_without_flagging_it(stage, ledger):
     flags.set_flag("report_scam", True)
     api, _ = join(stage)
     session = DemoSession.objects.get()
@@ -88,10 +88,10 @@ def test_demo_viewer_can_report_only_the_session_scam_account(stage, ledger):
     r = api.post("/api/transfers/check", {"recipient_account": son.number, "amount": "100", "signals": CALM}, format="json")
     tid = r.json()["transfer_id"]
     Transfer.objects.filter(id=tid).update(status=Transfer.Status.CONFIRMED, completed_at=timezone.now())
-    assert tid not in api.get("/api/scam-reports").json()["available"]
     r = api.post(f"/api/transfers/{tid}/scammed")
-    assert r.status_code == 400 and r.json()["error"]["code"] == "shared_account"
-    assert not KnownFlag.objects.filter(account=son).exists()
+    assert r.status_code == 200 and r.json()["account_marked"] is False    # сообщение и черновик есть
+    assert APIClient().get(r.json()["statement_url"]).status_code == 200
+    assert not KnownFlag.objects.filter(account=son).exists()             # общий счёт зала в реестр не попал
     assert not WarningEvidence.objects.filter(transfer_id=tid).exists()
 
 

@@ -1,3 +1,4 @@
+import re
 """API новых функций. Каждая ручка отвечает 404 `feature_off`, пока её флаг выключен."""
 from decimal import Decimal, InvalidOperation
 
@@ -16,6 +17,8 @@ from sabyr.api import lang_of
 from . import callcenter, next_steps, recipient_guard, report_scam, safe, scenario, voice
 
 TAG = ["features"]
+
+_RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 
 
 def require(flag: str) -> None:
@@ -137,9 +140,26 @@ def voice_links(request, transfer_id):
 def voice_clip(request, token):
     require("assistant_voice")
     saved = voice.clip(token)
-    response = HttpResponse(bytes(saved.audio), content_type=saved.mime)
+    audio = bytes(saved.audio)
+    # Safari (iPhone) просит звук кусками (Range) и без ответа 206 не играет
+    start, end, partial = 0, len(audio) - 1, False
+    m = _RANGE.fullmatch(request.headers.get("Range", "").strip())
+    if m and audio:
+        if m.group(1) == "" and m.group(2):                    # bytes=-N — последние N байт
+            start = max(0, len(audio) - int(m.group(2)))
+        elif m.group(1):
+            start = int(m.group(1))
+            end = min(int(m.group(2)), end) if m.group(2) else end
+        if start > end:
+            response = HttpResponse(status=416)
+            response["Content-Range"] = f"bytes */{len(audio)}"
+            return response
+        partial = True
+    response = HttpResponse(audio[start:end + 1], content_type=saved.mime, status=206 if partial else 200)
+    if partial:
+        response["Content-Range"] = f"bytes {start}-{end}/{len(audio)}"
     response["Cache-Control"] = "private, max-age=1800"
-    response["Accept-Ranges"] = "none"
+    response["Accept-Ranges"] = "bytes"
     return response
 
 

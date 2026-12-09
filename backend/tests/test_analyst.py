@@ -55,7 +55,11 @@ def test_scheme_summary_is_anonymous(stage, operator, ledger):
     AssistantMessage.objects.create(transfer_id=tid, role="user",
                                     text=f"Мне позвонили из банка, я {session.client.full_name}, мой номер +7 701 123 45 67")
     api.post("/api/transfers/confirm", {"transfer_id": tid, "decision": "cancel"}, format="json")
-    check(api, session.trusted.main_account.number, {"on_call": False, "screen_share": False, "session_seconds": 90})
+    # небольшая сумма: крупный перевод ночью сам по себе не «низкий риск», и тест зависел бы от времени суток
+    calm = api.post("/api/transfers/check", {"recipient_account": session.trusted.main_account.number, "amount": "20000",
+                                             "signals": {"on_call": False, "screen_share": False, "session_seconds": 90}},
+                    format="json").json()
+    assert calm["risk"]["level"] == "low"
 
     s = cabinet(operator, stage)["schemes"]
     assert s["total"] == 1 and len(s["schemes"]) == 1          # обычный перевод сыну в сводку не попал

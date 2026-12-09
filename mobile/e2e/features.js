@@ -383,8 +383,12 @@ const FEATURES = {
       await page.fill(tid('safe-amount'), '1000');
       await page.click(tid('safe-save'));
       await page.waitForSelector(tid('safe-pending'), { timeout: 30000 });
-      await page.click(tid('safe-cancel-change'));
-      await page.waitForSelector(tid('safe-pending'), { state: 'detached', timeout: 30000 });
+      // кнопка на мгновение выключена, пока экран сохраняет предыдущее действие, — нажимаем, пока плашка не уйдёт
+      for (let k = 0; k < 5 && await page.$(tid('safe-pending')); k++) {
+        await page.click(tid('safe-cancel-change')).catch(() => {});
+        await page.waitForSelector(tid('safe-pending'), { state: 'detached', timeout: 6000 }).catch(() => {});
+      }
+      must(!(await page.$(tid('safe-pending'))), 'отмена уменьшения сейфа не сработала');
       await page.click(tid('back'));
       // 14 000 ₸ знакомому получателю: без сейфа проходит сразу, с сейфом — пауза на сутки
       await page.click(tid('tile-transfer'));
