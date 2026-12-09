@@ -1,8 +1,8 @@
 {
-  "transfer": 6.8,
-  "pause": 8.7,
+  "transfer": 7,
+  "pause": 8.8,
   "cooldown": 7.3,
-  "chat": 13.5,
+  "chat": 13,
   "final": 7.2,
   "trusted": 11.5
 }

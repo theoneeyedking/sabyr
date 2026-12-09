@@ -207,3 +207,4 @@ Sabyr выполняет норму: пока идёт звонок, подтв�
 34. https://www.zakon.kz/finansy/6538793-kak-zashchitit-dengi-ot-moshennikov-natsbank-nameren-operezhat-prestupnikov.html — 132 млрд ₸, «Телеком Антифрод»; также https://finratings.kz/news/17467-natsbank-khochet-ostanavlivat-perevody-moshennikam-eshche-do-otpravki-deneg/
 35. https://www.nur.kz/nurfin/banks/2447991-nacbank-rasshiryaet-instrumenty-protivodeystviya-moshennichestvu-zapushchen-antifraud-kz/ — antifraud.kz и «Фродди»
 36. https://www.gov.kz/memleket/entities/ardfm/press/news/details/1264496?lang=ru — АРРФР, 28.07.2026: 5 рабочих дней, обмен рисками P2P, сессионный антифрод
+37. https://www.nur.kz/nurfin/banks/2339745-v-kakih-sluchayah-zhertvam-moshennikov-vernut-dengi-v-kazahstane/ — когда банк возмещает ущерб: в том числе если перевод ушёл лицу, уже включённому в базу Антифрод-центра. Пересказ СМИ; точную редакцию нормы должен подтвердить юрист банка (на слайде «Деньги и защита банка» так и написано)

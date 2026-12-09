@@ -41,6 +41,11 @@ make demo
 | Чистый лист перед повторным показом | `make demo-reset` (новый реестр + свежие данные) |
 | Поднять стенд после перезагрузки, ничего не стирая | `make demo-start` |
 | Живое демо с добровольцем из зала | `/stage/` — экран сцены с QR, `/stage/control.html` — пульт ведущего; подробности — [docs/stage-demo.md](docs/stage-demo.md), порядок действий в день показа — [docs/final-runbook.md](docs/final-runbook.md) |
+| Кабинет банка | `/bank` — живая лента остановленных переводов, помеченные счета, счётчики; только настоящие события стенда |
+| Телефоны без своего сервера | `make stage-up` — стенд и туннель Cloudflare одной командой, адрес сам попадает в QR — [docs/tunnel.md](docs/tunnel.md) |
+| Что уходит во внешнюю модель | [docs/llm-data.md](docs/llm-data.md) — без имён, номеров счетов и телефонов |
+| Речь, сценарий сцены, запасные ветки | [docs/speech.md](docs/speech.md); запасная запись — `docs/backup/sabyr-demo.mp4` |
+| Казахские тексты для вычитки | [docs/kz-texts.md](docs/kz-texts.md) |
 | Готовность стенда к показу | `make preflight` или `/stage/health.html` — backend, данные, Redis, WebSocket, реестр, остаток лимита LLM |
 
 Порты заняты другими проектами — поменяйте `API_PORT`, `DB_PORT`, `LEDGER_PORT` в `.env`.
