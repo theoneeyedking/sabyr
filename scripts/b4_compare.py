@@ -18,7 +18,7 @@ CODES = list(REASONS)
 SCHEMES = ["safe_account", "fake_shop", "investment", "relative", "courier"]
 examples = []
 import os
-for i in range(int(os.environ.get("B4_N", "20"))):
+for i in range(int(os.environ.get("B4_FROM", "0")), int(os.environ.get("B4_N", "20"))):
     f = dict(F, s_amount_ratio=[5, 12, 71, 38, 9][i % 5], r_age_days=[2, 4, 11, 19, 27][i % 5])
     if i % 2:
         f["s_amount_to_loan"] = 0.2
