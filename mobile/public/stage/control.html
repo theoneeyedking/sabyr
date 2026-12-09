@@ -56,6 +56,7 @@
           <a class="btn soft" id="open-screen" target="_blank" rel="noopener">Открыть экран сцены</a>
           <button class="btn soft" id="copy-join">Скопировать ссылку добровольца</button>
           <a class="btn soft" id="open-health" target="_blank" rel="noopener">Готовность стенда</a>
+          <a class="btn soft" id="open-flags" target="_blank" rel="noopener">Флаги функций</a>
         </div>
         <code id="join-url"></code>
         <div class="err hidden" id="local-warning">QR ведёт на localhost — телефоны в зале его не откроют. Откройте пульт и
@@ -176,6 +177,9 @@ function render() {
   $('open-screen').href = `index.html${location.search}`;
   $('open-health').href = `health.html${location.search}`;
   $('open-bank').href = `bank.html${location.search}`;
+  const flagsOn = Object.values(state.flags || {}).filter(Boolean).length;
+  $('open-flags').href = `flags.html${location.search}`;
+  $('open-flags').textContent = flagsOn ? `Флаги функций · включено ${flagsOn}` : 'Флаги функций';
   for (const b of $('view').children) b.classList.toggle('on', b.dataset.view === (state.view || 'scene'));
   $('sound').textContent = state.sound ? 'Звуки на сцене: вкл' : 'Звуки на сцене: выкл';
   $('lang').value = state.lang;

@@ -60,6 +60,8 @@ type AppContextValue = {
   stageTick: number;
   /** Войти в живое демо по коду сцены (телефон команды с приложением). false — не вышло, причина в stageError. */
   joinStage: (code: string) => Promise<boolean>;
+  /** Флаги новых функций с сервера: нет ключа или сервер старый — функция выключена. */
+  flags: Record<string, boolean>;
 };
 
 const Ctx = createContext<AppContextValue | null>(null);
@@ -83,6 +85,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [stageEnded, setStageEnded] = useState(false);
   const [stageError, setStageError] = useState<string | null>(null);
   const [stageTick, setStageTick] = useState(0);
+  const [flags, setFlags] = useState<Record<string, boolean>>({});
+  const flagsSeq = useRef(0);
   const sessionStart = useRef(Date.now());
 
   const api = useMemo(() => createApi({ baseUrl: apiUrl, token, lang }), [apiUrl, token, lang]);
@@ -286,7 +290,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const onMessage = (raw: string) => {
-      let m: { type?: string; on?: boolean; on_call?: boolean; state?: { pinned?: { id: number } | null } };
+      let m: { type?: string; on?: boolean; on_call?: boolean; flags?: Record<string, boolean>;
+        state?: { pinned?: { id: number } | null } };
       try {
         m = JSON.parse(raw);
       } catch {
@@ -295,6 +300,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (m.type === 'signals') setDemo((d) => ({ ...d, onCall: !!m.on_call }));
       else if (m.type === 'changed') setStageTick((x) => x + 1);
       else if (m.type === 'ended') endStage();
+      else if (m.type === 'flags' && m.flags) {
+        flagsSeq.current += 1;
+        setFlags(m.flags);
+      }
       else if (m.type === 'mirror') void (m.on ? mirror?.start() : mirror?.stop());
       else if (m.type === 'mirror-refresh') mirror?.snapshot();
       else if (m.type === 'state' && stageRole === 'trusted') onTrustedState(m.state?.pinned?.id ?? null);
@@ -350,6 +359,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // switchTrusted — функция компонента без состояния, в зависимостях не нужна
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stageRole, stageCode, stageKey, stageSessionId, token, apiUrl, lang, endStage]);
+
+  // Флаги новых функций: при входе, смене сервера и возврате в приложение; на сцене сервер присылает их сам.
+  // 404 — стенд без флагов, всё выключено. Сбой сети флаги не трогает: иначе функция пропала бы посреди показа.
+  // flagsSeq — чтобы медленный ответ не затёр более свежие флаги из WebSocket.
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    const load = () => {
+      const seq = ++flagsSeq.current;
+      const fresh = () => alive && seq === flagsSeq.current;
+      return createApi({ baseUrl: apiUrl, token: null, lang: 'ru' }).flags()
+        .then((r) => { if (fresh()) setFlags(r.flags ?? {}); })
+        .catch((e) => { if (fresh() && e instanceof ApiError && e.status === 404) setFlags({}); });
+    };
+    void load();
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void load(); });
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, [ready, apiUrl, token]);
 
   // Ссылка sabyr://demo/<код>, открытая, когда приложение уже запущено
   useEffect(() => {
@@ -441,7 +471,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value: AppContextValue = {
     ready, api, apiUrl, setApiUrl, token, client, setClient, login, logout, refreshMe,
     lang, setLang, t, describeError, demo, setDemo, device, refreshDevice, currentSignals,
-    prefillAccount, setPrefillAccount, stage, stageEnded, stageError, stageTick, joinStage, leaveStageDevice,
+    prefillAccount, setPrefillAccount, stage, stageEnded, stageError, stageTick, joinStage, leaveStageDevice, flags,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

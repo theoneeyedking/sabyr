@@ -1,0 +1,32 @@
+"""Список флагов. Ключ → (название для пульта, что включает, виден ли флаг приложению клиента).
+
+Флаг добавляется сюда вместе с функцией. Неизвестный ключ включить нельзя — опечатка на пульте не создаст
+«мёртвый» флаг. `client=True` — значение отдаётся приложению без авторизации (GET /api/flags): по нему
+приложение показывает или прячет свою часть функции; в таких флагах не должно быть ничего секретного.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Flag:
+    key: str
+    title: str
+    about: str
+    client: bool = False
+    group: str = "Функции"
+
+
+FLAGS: tuple[Flag, ...] = ()
+
+BY_KEY: dict[str, Flag] = {}
+
+
+def register(*flags: Flag) -> None:
+    global FLAGS
+    for f in flags:
+        if f.key in BY_KEY:
+            raise ValueError(f"флаг {f.key} уже есть")
+        BY_KEY[f.key] = f
+    FLAGS = FLAGS + flags

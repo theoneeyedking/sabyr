@@ -26,14 +26,15 @@ cmd_tag() {
   fi
   local last n tag
   last="$(latest_tag)"; n=$(( ${last#golden-} + 1 )); tag="golden-$n"
-  for img in "${IMAGES[@]}"; do
-    docker image inspect "$img:latest" >/dev/null 2>&1 || { echo "✗ Нет образа $img:latest — сначала соберите стенд."; exit 1; }
-  done
-  git -C "$ROOT" tag -a "$tag" -m "${GOLDEN_NOTE:-Проверенное состояние стенда}"
+  # Образы собираются здесь же из помеченного коммита (с кэшем — секунды): тег кода и тег образов не разойдутся
+  (cd "$ROOT" && docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile ledger build backend ledger-gateway web)
   for img in "${IMAGES[@]}"; do docker tag "$img:latest" "$img:$tag"; done
   mkdir -p "$STORE"
   echo "Сохраняю образы $tag в $STORE/$tag.tar.gz…"
-  docker save "${IMAGES[@]/%/:$tag}" | gzip -1 > "$STORE/$tag.tar.gz"
+  docker save "${IMAGES[@]/%/:$tag}" | gzip -1 > "$STORE/$tag.tar.gz.part"
+  mv "$STORE/$tag.tar.gz.part" "$STORE/$tag.tar.gz"
+  # тег git — последним: если сборка или сохранение не удались, золотого тега без образов не останется
+  git -C "$ROOT" tag -a "$tag" -m "${GOLDEN_NOTE:-Проверенное состояние стенда}"
   echo "✓ $tag: коммит $(git -C "$ROOT" rev-parse --short "$tag^{commit}"), образы сохранены ($(du -h "$STORE/$tag.tar.gz" | cut -f1))."
 }
 
@@ -75,7 +76,7 @@ services:
   ledger-gateway:
     image: sabyr-ledger-gateway:$tag
     volumes: !override
-      - $org:/crypto:ro
+      - "$org:/crypto:ro"
   web:
     image: sabyr-web:$tag
 YAML

@@ -10,6 +10,7 @@ urlpatterns = [
     path("stage/current", views.current),
     path("stage/health", views.health),
     path("stage/health/llm", views.health_llm),
+    path("stage/flags", views.flags),
     path("stage/<str:code>", views.state),
     path("stage/<str:code>/settings", views.stage_settings),
     path("stage/<str:code>/bank", views.bank),

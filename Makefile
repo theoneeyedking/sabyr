@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -51,6 +51,12 @@ golden-tag: ## Пометить текущий коммит и собранны�
 
 golden-which: ## Какой золотой тег последний и из каких образов работает стенд
 	scripts/golden.sh which
+
+stage-runs: ## Пять полных прогонов живого демо через публичный адрес (движки iPhone и Android) — перед золотым тегом
+	scripts/stage_runs.sh
+
+stage-crowd: ## 15 телефонов одновременно через публичный адрес
+	scripts/stage_runs.sh crowd
 
 stage-down: tunnel-stop ## Закрыть публичный адрес (стенд продолжает работать на этой машине)
 

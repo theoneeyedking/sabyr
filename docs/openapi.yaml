@@ -202,6 +202,22 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/flags:
+    get:
+      operationId: flags_retrieve
+      description: Новые функции включаются переключателями на пульте (страница /stage/flags.html).
+        Приложение показывает свою часть функции, только если её флаг включён.
+      summary: Флаги функций, видимые приложению
+      tags:
+      - flags
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/ledger/warnings/{transfer_hash}:
     get:
       operationId: ledger_warnings_retrieve
@@ -544,6 +560,63 @@ paths:
       - stage
       responses:
         '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/flags:
+    get:
+      operationId: stage_flags_retrieve
+      description: Всё, что добавлено после золотого тега golden-1, включается флагом.
+        По умолчанию все флаги выключены, и стенд ведёт себя как golden-1.
+      summary: 'Флаги функций: список и переключение (пульт)'
+      tags:
+      - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: stage_flags_create
+      description: Всё, что добавлено после золотого тега golden-1, включается флагом.
+        По умолчанию все флаги выключены, и стенд ведёт себя как golden-1.
+      summary: 'Флаги функций: список и переключение (пульт)'
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageFlagRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageFlagRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageFlagRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
           content:
             application/json:
               schema:
@@ -1298,6 +1371,18 @@ components:
           type: boolean
       required:
       - on_call
+    StageFlagRequest:
+      type: object
+      properties:
+        key:
+          type: string
+          maxLength: 40
+        all:
+          type: boolean
+        enabled:
+          type: boolean
+      required:
+      - enabled
     StagePinRequest:
       type: object
       properties:
