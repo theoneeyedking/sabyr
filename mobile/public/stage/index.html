@@ -389,7 +389,8 @@ function render() {
   const devCall = !!p.device?.on_call;
   $('call').textContent = devCall ? '📞 Звонок — телефон сообщил сам'
     : p.on_call ? '📞 Идёт звонок' : hungUp(p) ? `Трубку положили · ${hungUp(p)}`
-      : p.device?.native ? 'Звонка нет · телефон следит сам' : 'Звонка нет';
+      : state.scenario?.kind === 'fake_shop' ? 'Звонка нет · предоплата в интернет-магазин'
+        : p.device?.native ? 'Звонка нет · телефон следит сам' : 'Звонка нет';
   $('call').classList.toggle('call', devCall || p.on_call);
   $('call').classList.toggle('device', devCall);
   flashDevice(p.id, devCall);

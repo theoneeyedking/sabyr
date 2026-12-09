@@ -56,6 +56,7 @@ export const ru = {
   'transfer.checkLedger': 'Сверяемся с общим реестром банков',
   'transfer.checkSigns': 'Ищем признаки обмана',
   'transfer.signalCall': 'Сейчас идёт звонок',
+  'transfer.scenarioFakeShop': 'Демо: предоплата продавцу из соцсети. Вам никто не звонит.',
   'transfer.signalScreen': 'Сейчас включена демонстрация экрана',
 
   'confirm.title': 'Проверьте перевод',

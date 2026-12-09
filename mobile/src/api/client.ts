@@ -109,6 +109,8 @@ export function createApi(cfg: ApiConfig) {
     /** Звонит ли клиенту банк прямо сейчас — ответ колл-центра (флаг call_banner). */
     callCenterStatus: () =>
       request<{ bank_calling: boolean; source: 'stage_control' | 'not_connected' }>(cfg, 'GET', '/api/callcenter/status'),
+    /** Сценарий демо-сессии, выбранный с пульта (флаг fake_shop). */
+    scenario: () => request<{ kind: 'fake_shop' | null; amount?: string; recipient?: string }>(cfg, 'GET', '/api/scenario'),
     // живое демо на сцене
     joinDemo: (code: string, deviceId: string) =>
       request<DemoJoin>(cfg, 'POST', `/api/demo/${encodeURIComponent(code)}/join`, { device_id: deviceId }),

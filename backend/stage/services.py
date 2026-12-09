@@ -410,6 +410,10 @@ def _feature_state(stage: Stage) -> dict:
         from features import callcenter   # features читает модели сцены — импорт здесь, без цикла
 
         extra["callcenter"] = callcenter.stage_status(stage)
+    if flag_service.enabled("fake_shop"):
+        from features import scenario
+
+        extra["scenario"] = scenario.stage_view(stage)
     return extra
 
 

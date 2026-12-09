@@ -2,6 +2,7 @@
 import secrets
 
 from django.conf import settings
+from django.db import transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
@@ -180,6 +181,27 @@ def call(request, code):
     return Response(services.stage_state(stage))
 
 
+@extend_schema(summary="Сценарий сессии «на экране»: «Фейковый магазин» (флаг fake_shop)", tags=TAG, auth=[],
+               description="`kind`: `fake_shop` — звонка нет, телефон получает сумму предоплаты; пустая строка — "
+                           "вернуть основной сценарий.",
+               request=inline_serializer("StageScenarioRequest", {"kind": serializers.CharField(allow_blank=True)}),
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def scenario(request, code):
+    from features import scenario as sc   # features читает модели сцены — импорт здесь, без цикла
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("fake_shop")
+    data = parse(inline_serializer("StageScenarioIn", {"kind": serializers.ChoiceField(
+        choices=["", sc.FAKE_SHOP], allow_blank=True)}), request.data)
+    with transaction.atomic():
+        sc.set_scenario(stage, data["kind"])
+    return Response(services.stage_state(stage))
+
+
 @extend_schema(summary="Ответ колл-центра банка для баннера в приложении (флаг call_banner)", tags=TAG, auth=[],
                description="На стенде ведущий отвечает за колл-центр: «банк сейчас звонит клиенту» или нет.",
                request=inline_serializer("StageCallCenterRequest", {"bank_calling": serializers.BooleanField()}),
@@ -280,6 +302,10 @@ def flags(request):
             from features import callcenter as cc
 
             cc.clear()   # флаг выключили — ответ колл-центра возвращается к «банк не звонит»
+        if not flag_service.enabled("fake_shop"):
+            from features import scenario as sc
+
+            sc.clear()
         services.broadcast_flags()
     return Response({"flags": flag_service.describe()})
 

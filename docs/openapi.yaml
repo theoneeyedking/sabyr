@@ -335,6 +335,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/Passport'
           description: ''
+  /api/scenario:
+    get:
+      operationId: scenario_retrieve
+      description: '`kind`: `fake_shop` или null. Для `fake_shop` — сумма предоплаты
+        и счёт получателя для формы перевода. Оценка риска от сценария не зависит.'
+      summary: Сценарий демо-сессии, выбранный с пульта (флаг fake_shop)
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}:
     get:
       operationId: stage_retrieve
@@ -523,6 +548,40 @@ paths:
         required: true
       tags:
       - stage
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/stage/{code}/scenario:
+    post:
+      operationId: stage_scenario_create
+      description: '`kind`: `fake_shop` — звонка нет, телефон получает сумму предоплаты;
+        пустая строка — вернуть основной сценарий.'
+      summary: 'Сценарий сессии «на экране»: «Фейковый магазин» (флаг fake_shop)'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageScenarioRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageScenarioRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageScenarioRequest'
+        required: true
       responses:
         '200':
           content:
@@ -1504,6 +1563,13 @@ components:
           type: integer
       required:
       - session_id
+    StageScenarioRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+      required:
+      - kind
     StageSettingsRequest:
       type: object
       properties:

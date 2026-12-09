@@ -149,6 +149,47 @@ const FEATURES = {
       await desk.context().close();
     },
   },
+  // B6. «Фейковый магазин»: кнопка на пульте — звонка нет, сумма предоплаты в форме, перевод ловит модель получателя
+  fake_shop: {
+    title: 'B6 «Фейковый магазин»', flags: ['fake_shop'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      await shot('before');
+      const st0 = await op('POST', `/api/stage/${code}/scenario`, { kind: 'fake_shop' });
+      must(st0.scenario && st0.scenario.kind === 'fake_shop', 'пульт не включил сценарий');
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('scenario-note'), { timeout: 30000 });
+      must(!(await page.$(tid('signals-note'))), 'в сценарии без звонка показан сигнал звонка');
+      const amount = (await page.inputValue(tid('input-amount'))).replace(/\D/g, '');
+      must(amount === '45000', `сумма предоплаты не подставилась: «${amount}»`);
+      await shot('form');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+      const st = await op('GET', `/api/stage/${code}`);
+      const risk = st.pinned.transfer.risk;
+      must(risk.level === 'high', `уровень риска ${risk.level}`);
+      must(!risk.reasons.some((r) => /CALL/.test(r.code)), 'среди причин есть звонок');
+      note(`риск ${risk.score} без звонка; причины: ${risk.reasons.map((r) => r.code).join(', ')}`);
+      await page.locator(tid('reason')).first().scrollIntoViewIfNeeded();
+      await shot('after');
+    },
+  },
+  // B7. Адаптер Антифрод-центра: в кабинете банка — место под отметку центра, заглушка честно «не подключён»
+  antifraud_adapter: {
+    title: 'B7 Адаптер Антифрод-центра', flags: ['antifraud_adapter'],
+    async run({ page, browser, code, shot, note }) {
+      await stoppedTransfer(page, code);
+      const desk = await deskPage(browser, '/stage/bank.html');
+      await desk.waitForSelector('#af:not(.hidden)', { timeout: 30000 });
+      await desk.waitForSelector('.acc-marks .centre', { timeout: 30000 });
+      const head = await desk.$eval('#af', (el) => el.textContent.trim());
+      const mark = await desk.$eval('.acc-marks .centre', (el) => el.innerText.replace(/\s+/g, ' ').trim());
+      must(/не подключён/.test(head) && /нужен доступ банка/.test(mark) && /тестовая заглушка/.test(mark), `подпись заглушки: ${mark}`);
+      note(mark);
+      await shot('after', desk);
+      await desk.context().close();
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

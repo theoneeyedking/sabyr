@@ -12,3 +12,10 @@ class CallCenterStatus(models.Model):
     stage = models.OneToOneField("stage.Stage", on_delete=models.CASCADE, related_name="callcenter")
     bank_calling = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class SessionScenario(models.Model):
+    """Сценарий демо-сессии, выбранный с пульта (B6 «Фейковый магазин»). Нет строки — основной сценарий."""
+    session = models.OneToOneField("stage.DemoSession", on_delete=models.CASCADE, related_name="scenario")
+    kind = models.CharField(max_length=32)
+    updated_at = models.DateTimeField(auto_now=True)

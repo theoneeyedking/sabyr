@@ -6,6 +6,7 @@ from django.db.models import Q
 
 from bank.models import Transfer
 from flags import services as flags
+from ledgerclient import hashing
 from stage.models import Stage
 
 
@@ -36,4 +37,11 @@ def extras(stage: Stage, lang: str = "ru") -> dict:
         out["no_questions"] = no_questions(stage)
     if flags.enabled("dispute_dossier"):
         out["dossier"] = True
+    if flags.enabled("antifraud_adapter"):
+        from . import antifraud
+
+        out["antifraud"] = antifraud.summary(lang)
+        # место под отметку центра — у каждого помеченного счёта (номера счетов по хэшу)
+        numbers = {hashing.account_hash(n): n for n in stage.sessions.values_list("scam_account__number", flat=True)}
+        out["account_marks"] = {h: antifraud.recipient_mark(n, lang) for h, n in numbers.items()}
     return out

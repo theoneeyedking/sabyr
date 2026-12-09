@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from flags import services as flags
 from intervention.services import InterventionError
 
-from . import callcenter
+from . import callcenter, scenario
 
 TAG = ["features"]
 
@@ -25,3 +25,13 @@ def require(flag: str) -> None:
 def callcenter_status(request):
     require("call_banner")
     return Response(callcenter.client_status(request.user))
+
+
+@extend_schema(summary="Сценарий демо-сессии, выбранный с пульта (флаг fake_shop)", tags=TAG,
+               description="`kind`: `fake_shop` или null. Для `fake_shop` — сумма предоплаты и счёт получателя "
+                           "для формы перевода. Оценка риска от сценария не зависит.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+def scenario_status(request):
+    require("fake_shop")
+    return Response(scenario.client_view(request.user))

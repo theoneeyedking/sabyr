@@ -71,6 +71,9 @@ body.bank.embed header { display: none; }
 .acc-marks b { font-weight: 800; white-space: nowrap; }
 .acc-marks .a { color: #FFC9AE; }
 .acc-marks .b { color: var(--accent-glow); }
+.acc-marks .c { color: rgba(255,255,255,.62); }
+.acc-marks .centre span { color: rgba(255,255,255,.55); }
+.af { font-size: 1.7vh; color: rgba(255,255,255,.62); border: 1px dashed rgba(255,255,255,.28); border-radius: 99px; padding: .4vh 1vw; margin-right: 1.2vw; }
 .acc-marks span { color: rgba(255,255,255,.8); }
 .acc-marks code { font-size: 1.45vh; color: rgba(255,255,255,.5); font-family: ui-monospace, monospace; }
 .foot { padding: 0 3vw 1.6vh; font-size: 1.6vh; color: rgba(255,255,255,.4); display: flex; justify-content: space-between; gap: 2vw; }
@@ -85,7 +88,7 @@ body.bank.embed header { display: none; }
 <body class="bank">
 <header>
   <div class="brand">Sabyr <small>кабинет банка · антифрод</small></div>
-  <div class="live-label"><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
+  <div class="live-label"><span class="af hidden" id="af"></span><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
 </header>
 
 <section class="counters">
@@ -200,8 +203,17 @@ function account(a) {
   return `<article class="acc">
     <div class="acc-num">${esc(a.account)}</div>
     <div class="acc-hash">в реестре — только хэш ${esc(a.hash.slice(0, 16))}…</div>
-    <ul class="acc-marks">${marks}${seen || '<li><b class="b">Другие банки</b><span>увидят отметку при первой же проверке перевода на этот счёт</span></li>'}</ul>
+    <ul class="acc-marks">${marks}${centre(a)}${seen || '<li><b class="b">Другие банки</b><span>увидят отметку при первой же проверке перевода на этот счёт</span></li>'}</ul>
   </article>`;
+}
+
+// Место под отметку Антифрод-центра (флаг antifraud_adapter). Заглушка стенда отметок не выдумывает.
+const CENTRE = { clear: 'в базах центра счёта нет', attempts_base: 'счёт в базе о попытках', events_base: 'счёт в базе о событиях' };
+function centre(a) {
+  const m = data.account_marks && data.account_marks[a.hash];
+  if (!m) return '';
+  const text = m.connected ? (CENTRE[m.status] || m.status) : `не подключён — ${m.note}${m.source === 'test_stub' ? ' (тестовая заглушка)' : ''}`;
+  return `<li class="centre"><b class="c">Антифрод-центр НБ РК</b><span>${esc(text)}</span></li>`;
 }
 
 function render() {
@@ -224,6 +236,10 @@ function render() {
     $('n-clean').textContent = nq.share == null ? '—' : `${nq.share} %`;
     $('s-clean').textContent = nq.checked ? `${nq.passed} из ${nq.checked} переводов стенда — сразу, без паузы` : 'переводов пока не было';
   }
+
+  const af = data.antifraud;
+  $('af').classList.toggle('hidden', !af);
+  if (af) $('af').textContent = af.connected ? `Антифрод-центр: подключён (${af.adapter})` : `Антифрод-центр: не подключён — ${af.note}`;
 
   $('feed').innerHTML = data.feed.length ? data.feed.map(row).join('')
     : '<div class="empty"><b>Пока тихо</b>Лента заполнится, как только кто-нибудь из зала начнёт перевод. Здесь нет заготовленных строк — только то, что происходит на стенде сейчас.</div>';

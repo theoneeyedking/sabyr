@@ -58,6 +58,7 @@ export const kz: Record<I18nKey, string> = {
   'transfer.checkLedger': 'Банктердің ортақ тізілімімен салыстырып жатырмыз',
   'transfer.checkSigns': 'Алаяқтық белгілерін іздеп жатырмыз',
   'transfer.signalCall': 'Қазір қоңырау жүріп жатыр',
+  'transfer.scenarioFakeShop': 'Демо: әлеуметтік желідегі сатушыға алдын ала төлем. Сізге ешкім қоңырау шалып жатқан жоқ.',
   'transfer.signalScreen': 'Қазір экран көрсетіліп тұр',
 
   'confirm.title': 'Аударымды тексеріңіз',
