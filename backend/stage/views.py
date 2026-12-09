@@ -223,6 +223,31 @@ def shadow(request, code):
     return Response(services.stage_state(stage))
 
 
+@extend_schema(summary="Метка аналитика у перевода: подтверждено или ложное срабатывание (флаг analyst_labels)",
+               tags=TAG, auth=[],
+               request=inline_serializer("StageLabelRequest", {
+                   "transfer_id": serializers.UUIDField(),
+                   "label": serializers.ChoiceField(choices=["confirmed", "false_positive"], allow_null=True)}),
+               description="Метка сохраняется для дообучения модели и счётчика ложных срабатываний; `label: null` снимает её. "
+                           "Только переводы демо-сессий этой сцены, на которых Sabyr вмешался.",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def analyst_label(request, code):
+    from features import analyst
+    from features.views import require
+
+    stage = _operator_stage(request, code)
+    require("analyst_labels")
+    data = parse(inline_serializer("StageLabelIn", {
+        "transfer_id": serializers.UUIDField(),
+        "label": serializers.ChoiceField(choices=["confirmed", "false_positive"], allow_null=True)}), request.data)
+    result = analyst.set_label(stage, data["transfer_id"], data["label"])
+    services.broadcast_stage(stage.id)   # открытые кабинеты перечитают данные
+    return Response(result)
+
+
 @extend_schema(summary="Теневой прогон: перевод героини на счёт мошенника в теневом режиме (флаг shadow_mode)",
                tags=TAG, auth=[], request=None, responses={200: OpenApiTypes.OBJECT},
                description="Стенд сам проводит проверку перевода сессии «на экране» в теневом режиме: оценка та же, "

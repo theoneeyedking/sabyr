@@ -402,6 +402,32 @@ const FEATURES = {
       await shot('after');
     },
   },
+  // E8 + E9. Сводка схем и кнопки аналитика: кабинет банка показывает схему остановленного перевода и хранит метку
+  scheme_summary: {
+    title: 'E8 Сводка схем + E9 Кнопки аналитика', flags: ['scheme_summary', 'analyst_labels'],
+    async run({ page, browser, code, shot, note }) {
+      await stoppedTransfer(page, code);
+      const desk = await deskPage(browser, '/stage/bank.html');
+      await desk.waitForSelector('#feed .an button[data-label="confirmed"]', { timeout: 30000 });
+      await shot('before', desk);
+      await desk.click('#feed .an button[data-label="confirmed"]');
+      await desk.waitForSelector('#feed .an button.on[data-label="confirmed"]', { timeout: 15000 });
+      const sum = (await desk.textContent('#an-sum')).trim();
+      must(/подтверждено 1/.test(sum) && /100%/.test(sum), `итог меток: «${sum}»`);
+      await desk.reload();                                           // метка сохранена на сервере
+      await desk.waitForSelector('#feed .an button.on[data-label="confirmed"]', { timeout: 30000 });
+      await shot('labels', desk);
+      await desk.click('#tabs [data-tab="schemes"]');
+      await desk.waitForSelector('#pane-schemes:not(.hidden) .sc-row', { timeout: 15000 });
+      const text = (await desk.textContent('#sc-list')).replace(/\s+/g, ' ');
+      must(/остановил близкий: 1/.test(text), 'в сводке нет исхода «остановил близкий»');
+      must(/подтверждено 1/.test(text), 'метка аналитика не попала в сводку');
+      must(!/KZ\d\d/.test(text) && !/Гульнара/.test(text), 'в сводке есть номер счёта или имя');
+      note((await desk.textContent('.sc-row h3')).trim());
+      await shot('after', desk);
+      await desk.context().close();
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

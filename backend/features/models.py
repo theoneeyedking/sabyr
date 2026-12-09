@@ -61,3 +61,10 @@ class Safe(models.Model):
     pending_amount = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     pending_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class AnalystLabel(models.Model):
+    """E9. Метка аналитика антифрод-отдела у перевода: подтверждено или ложное срабатывание."""
+    transfer = models.OneToOneField("bank.Transfer", on_delete=models.CASCADE, related_name="analyst_label")
+    label = models.CharField(max_length=16)        # confirmed | false_positive
+    updated_at = models.DateTimeField(auto_now=True)

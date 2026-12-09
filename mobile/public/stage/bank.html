@@ -104,6 +104,21 @@ body.bank.embed header { display: none; }
 .gr-legend i { display: inline-block; width: 2.2vw; height: 0; border-top: 3px solid rgba(255,255,255,.4); vertical-align: middle; margin-right: .5vw; }
 .gr-legend i.live { border-color: var(--accent-glow); }
 .gr-legend i.stopped { border-top-style: dashed; border-color: #FF9A6B; }
+.an { display: flex; gap: .5vw; flex-wrap: wrap; }
+.an button { font: inherit; font-size: 1.55vh; font-weight: 600; padding: .45em .9em; border-radius: 999px; cursor: pointer;
+  color: rgba(255,255,255,.75); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.22); }
+.an button.on[data-label="confirmed"] { background: rgba(221,107,56,.3); border-color: #FFB48F; color: #fff; }
+.an button.on[data-label="false_positive"] { background: rgba(31,168,143,.3); border-color: #8FE3D0; color: #fff; }
+.an-sum { font-size: 1.7vh; color: rgba(255,255,255,.7); }
+.sc-list { display: grid; gap: 1.2vh; overflow: auto; }
+.sc-row { display: grid; grid-template-columns: 1.1fr 1.5fr 1.5fr; gap: 1.6vw; background: rgba(255,255,255,.05); border-radius: 1.6vh; padding: 1.6vh 1.4vw; }
+.sc-row h3 { margin: 0 0 .6vh; font-size: 2.5vh; font-weight: 800; letter-spacing: -.01em; }
+.sc-row small { font-size: 1.6vh; color: rgba(255,255,255,.6); display: block; }
+.sc-row .big { font-size: 3.4vh; font-weight: 800; line-height: 1.1; }
+.sc-row ul { list-style: none; margin: .6vh 0 0; padding: 0; display: grid; gap: .5vh; font-size: 1.75vh; line-height: 1.3; }
+.sc-row li b { color: var(--accent-glow); font-weight: 700; margin-right: .5vw; }
+.sc-row .said { color: rgba(255,255,255,.82); font-style: italic; }
+.sc-out { display: flex; flex-wrap: wrap; gap: .5vh .6vw; margin-top: .8vh; }
 .sh-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2vw; }
 .sh-sum div { background: rgba(255,255,255,.06); border-radius: 1.6vh; padding: 1.4vh 1.2vw; }
 .sh-sum b { display: block; font-size: 4.6vh; line-height: 1.05; font-weight: 800; letter-spacing: -.02em; }
@@ -171,9 +186,16 @@ body.bank.embed header { display: none; }
   </div>
 </section>
 
+<section class="pane hidden" id="pane-schemes">
+  <div class="panel">
+    <div class="panel-head"><h2>Сводка схем для антифрод-отдела</h2><span class="muted" id="sc-note"></span></div>
+    <div class="sc-list" id="sc-list"></div>
+  </div>
+</section>
+
 <section class="bank-grid" id="pane-feed">
   <div class="panel">
-    <div class="panel-head"><h2>Лента: переводы, которые Sabyr поставил на паузу</h2><span class="muted" id="feed-note"></span></div>
+    <div class="panel-head"><h2>Лента: переводы, которые Sabyr поставил на паузу</h2><span class="an-sum" id="an-sum"></span><span class="muted" id="feed-note"></span></div>
     <div class="feed" id="feed"></div>
   </div>
   <div class="panel">
@@ -265,8 +287,52 @@ function row(r) {
       ${tr ? `<div class="t-trusted">Доверенное лицо<br><b>${esc(tr.name)}</b> — ${esc(TRUSTED[tr.status] || tr.status)}${tr.at ? ` в ${time(tr.at)}` : ''}</div>` : '<div class="t-trusted">Доверенное лицо не привязано</div>'}
       ${proof}
       ${dossier}
+      ${analyst(r)}
     </div>
   </article>`;
+}
+
+// ---- кнопки аналитика (флаг analyst_labels): метка сохраняется на сервере, повторное нажатие снимает её
+function analyst(r) {
+  if (!data.labels || r.risk.level === 'low') return '';
+  const mark = data.labels.marks[r.id];
+  const btn = (label, text) => `<button type="button" data-id="${esc(r.id)}" data-label="${label}" class="${mark === label ? 'on' : ''}">${text}</button>`;
+  return `<div class="an">${btn('confirmed', 'Подтверждено')}${btn('false_positive', 'Ложное срабатывание')}</div>`;
+}
+$('feed').addEventListener('click', async (e) => {
+  const b = e.target.closest('.an button');
+  if (!b || !code) return;
+  const label = b.classList.contains('on') ? null : b.dataset.label;
+  try {
+    data.labels = await api(key, 'POST', `/api/stage/${code}/label`, { transfer_id: b.dataset.id, label });
+    render();
+  } catch (err) { $('liveText').textContent = err.message; }
+});
+
+// ---- сводка схем (флаг scheme_summary): обезличенно — без имён и номеров счетов
+const OUT = [['declined', 'остановил близкий', 'stop'], ['cancelled', 'клиент отменил сам', 'stop'], ['confirmed', 'клиент всё же перевёл', 'pass'], ['pending', 'ещё решается', 'wait']];
+const ANS = [['yes', '«Да»'], ['no', '«Нет»'], ['unsure', '«Не уверен(а)»'], ['other', 'своими словами']];
+function renderSchemes() {
+  const s = data.schemes;
+  if (!s) return;
+  $('sc-note').textContent = s.total ? `переводов с вмешательством Sabyr: ${s.total} · без имён и номеров счетов` : '';
+  $('sc-list').innerHTML = s.schemes.length ? s.schemes.map((x) => {
+    const answered = ANS.reduce((n, [k]) => n + x.answers[k], 0);
+    const marks = x.labels.confirmed + x.labels.false_positive;
+    return `<article class="sc-row">
+      <div><h3>${esc(x.title)}</h3>
+        <div class="big">${x.count}</div><small>${x.count === x.paused ? 'все — пауза' : `пауза: ${x.paused}, предупреждение: ${x.count - x.paused}`}</small>
+        <div class="sc-out">${OUT.filter(([k]) => x.outcomes[k]).map(([k, t, c]) => `<span class="tag ${c}">${t}: ${x.outcomes[k]}</span>`).join('')}</div>
+        <small style="margin-top:.8vh">остановлено на сумму ${money(Math.round(Number(x.stopped_sum)))}</small>
+        ${marks ? `<small>метки аналитика: подтверждено ${x.labels.confirmed}, ложных ${x.labels.false_positive}</small>` : ''}</div>
+      <div><small>Что показывал Sabyr — чаще всего</small>
+        <ul>${x.reasons.map((r) => `<li><b>${r.count}×</b>${esc(r.text)}</li>`).join('')}</ul></div>
+      <div><small>Что клиенты отвечали помощнику${answered ? '' : ' — ответов пока нет'}</small>
+        <ul>${ANS.filter(([k]) => x.answers[k]).map(([k, t]) => `<li><b>${x.answers[k]}×</b>${t}</li>`).join('')}
+        ${x.said.map((t) => `<li class="said">«${esc(t)}»</li>`).join('')}</ul></div>
+    </article>`;
+  }).join('')
+    : '<div class="empty"><b>Схем пока нет</b>Сводка собирается из переводов стенда, на которых Sabyr показал предупреждение или поставил паузу.</div>';
 }
 
 function account(a) {
@@ -301,7 +367,7 @@ function centre(a) {
 }
 
 // ---- вкладки: «Лента» есть всегда, остальные — когда включён флаг функции и сервер прислал её данные
-const TABS = [['feed', 'Лента', () => true], ['graph', 'Граф связей', () => 'graph' in data], ['shadow', 'Теневой режим', () => !!data.shadow]];
+const TABS = [['feed', 'Лента', () => true], ['graph', 'Граф связей', () => 'graph' in data], ['schemes', 'Сводка схем', () => !!data.schemes], ['shadow', 'Теневой режим', () => !!data.shadow]];
 let tab = new URLSearchParams(location.search).get('tab') || 'feed';
 function renderTabs() {
   const open = TABS.filter(([, , has]) => has());
@@ -395,6 +461,10 @@ function render() {
   renderTabs();
   renderShadow();
   renderGraph();
+  renderSchemes();
+  $('an-sum').textContent = data.labels && (data.labels.summary.confirmed + data.labels.summary.false_positive)
+    ? `метки аналитика: подтверждено ${data.labels.summary.confirmed}, ложных ${data.labels.summary.false_positive}`
+      + ` · точность срабатываний ${data.labels.summary.precision}%` : '';
   const c = data.counters;
   const saved = Math.round(Number(c.saved));
   // с флагом no_questions_rate «Проверено» считает все переводы стенда — то же число, что в доле «без вопросов»

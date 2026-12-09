@@ -20,6 +20,7 @@ urlpatterns = [
     path("stage/<str:code>/scenario", views.scenario),
     path("stage/<str:code>/shadow", views.shadow),
     path("stage/<str:code>/shadow-run", views.shadow_run),
+    path("stage/<str:code>/label", views.analyst_label),
     path("stage/<str:code>/trusted", views.trusted),
     path("stage/<str:code>/trusted-login", views.trusted_login),
     path("stage/<str:code>/recipient-login", views.recipient_login),

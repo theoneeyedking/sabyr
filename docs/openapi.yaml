@@ -709,6 +709,49 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/{code}/label:
+    post:
+      operationId: stage_label_create
+      description: 'Метка сохраняется для дообучения модели и счётчика ложных срабатываний;
+        `label: null` снимает её. Только переводы демо-сессий этой сцены, на которых
+        Sabyr вмешался.'
+      summary: 'Метка аналитика у перевода: подтверждено или ложное срабатывание (флаг
+        analyst_labels)'
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageLabelRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageLabelRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageLabelRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}/pin:
     post:
       operationId: stage_pin_create
@@ -1724,6 +1767,14 @@ components:
             additionalProperties: {}
       required:
       - items
+    LabelEnum:
+      enum:
+      - confirmed
+      - false_positive
+      type: string
+      description: |-
+        * `confirmed` - confirmed
+        * `false_positive` - false_positive
     LangEnum:
       enum:
       - kz
@@ -1782,6 +1833,9 @@ components:
       required:
       - client
       - token
+    NullEnum:
+      enum:
+      - null
     Passport:
       type: object
       properties:
@@ -1977,6 +2031,20 @@ components:
           type: boolean
       required:
       - enabled
+    StageLabelRequest:
+      type: object
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        label:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/LabelEnum'
+          - $ref: '#/components/schemas/NullEnum'
+      required:
+      - label
+      - transfer_id
     StagePinRequest:
       type: object
       properties:
