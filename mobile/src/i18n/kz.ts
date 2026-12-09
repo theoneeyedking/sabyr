@@ -49,6 +49,9 @@ export const kz: Record<I18nKey, string> = {
   'transfer.available': 'Қолжетімді: {amount}',
   'transfer.continue': 'Жалғастыру',
   'transfer.checking': 'Аударымды тексеріп жатырмыз…',
+  'transfer.checkRecipient': 'Алушыны тексеріп жатырмыз',
+  'transfer.checkLedger': 'Банктердің ортақ тізілімімен салыстырып жатырмыз',
+  'transfer.checkSigns': 'Алаяқтық белгілерін іздеп жатырмыз',
   'transfer.signalCall': 'Қазір қоңырау жүріп жатыр',
   'transfer.signalScreen': 'Қазір экран көрсетіліп тұр',
 

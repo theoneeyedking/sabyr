@@ -47,6 +47,9 @@ export const ru = {
   'transfer.available': 'Доступно: {amount}',
   'transfer.continue': 'Продолжить',
   'transfer.checking': 'Проверяем перевод…',
+  'transfer.checkRecipient': 'Проверяем получателя',
+  'transfer.checkLedger': 'Сверяемся с общим реестром банков',
+  'transfer.checkSigns': 'Ищем признаки обмана',
   'transfer.signalCall': 'Сейчас идёт звонок',
   'transfer.signalScreen': 'Сейчас включена демонстрация экрана',
 

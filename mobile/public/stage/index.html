@@ -12,7 +12,7 @@
 </head>
 <body class="screen">
 <header>
-  <div class="brand">Sabyr <small>живое демо</small></div>
+  <div class="brand">Sabyr <small id="brand-sub">живое демо</small></div>
   <div class="live-label"><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
 </header>
 
@@ -99,6 +99,22 @@
   </div>
 </section>
 <div class="corner-qr hidden" id="corner-qr"></div>
+<!-- Пока отметка счёта идёт в блок (8–9 с), зал видит путь записи, а не пустую паузу -->
+<div class="chain-flash hidden" id="chain-flash" role="status">
+  <div class="cf-title" id="cf-title">Счёт мошенника уходит в общий реестр банков</div>
+  <div class="cf-track">
+    <div class="cf-node on" id="cf-a"><b>Банк А</b><span>подписал отметку</span></div>
+    <div class="cf-wire"><i id="cf-wire1"></i></div>
+    <div class="cf-node" id="cf-l"><b>Реестр</b><span>Hyperledger Fabric</span></div>
+    <div class="cf-wire"><i id="cf-wire2"></i></div>
+    <div class="cf-node" id="cf-b"><b>Банк Б</b><span>получает блок</span></div>
+  </div>
+  <div class="cf-bar"><i id="cf-bar"></i></div>
+  <div class="cf-step" id="cf-step"></div>
+</div>
+<!-- Кабинет банка: пульт переключает проектор между сценой и лентой антифрод-службы -->
+<iframe class="bank-frame hidden" id="bank-frame" title="Кабинет банка"></iframe>
+<button class="sound-hint hidden" id="sound-hint" type="button">🔈 Нажмите, чтобы включить звук</button>
 <div class="device-flash hidden" id="device-flash" role="status">
   <div class="device-flash-icon">📞</div>
   <div>
@@ -218,8 +234,134 @@ function flashDevice(sessionId, call) {
   flashTimer = setTimeout(() => box.classList.add('hidden'), 6000);
 }
 
+// --------------------------------------------------------------- звуки: тихие сигналы ключевых событий
+// Синтезируются в браузере (Web Audio), файлов нет. Браузер разрешает звук только после нажатия на странице —
+// до него видна подсказка. Выключатель — на пульте (state.sound).
+let audio = null;
+function audioReady() { return !!audio && audio.state === 'running'; }
+function unlockAudio() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume().then(() => $('sound-hint').classList.add('hidden')).catch(() => undefined);
+  } catch { /* звук недоступен — показ идёт без него */ }
+}
+document.addEventListener('pointerdown', unlockAudio);
+document.addEventListener('keydown', unlockAudio);
+$('sound-hint').onclick = unlockAudio;
+
+function tone(freq, at, dur, gain = 0.05, type = 'sine') {
+  const o = audio.createOscillator();
+  const g = audio.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  const t = audio.currentTime + at;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(audio.destination);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+const SOUNDS = {
+  // звонок: две короткие трели, как у телефона
+  call: () => { for (const at of [0, 0.5]) for (let i = 0; i < 6; i++) tone(i % 2 ? 480 : 440, at + i * 0.06, 0.07, 0.04, 'triangle'); },
+  // пауза: два мягких нисходящих тона — «стоп, подумайте»
+  pause: () => { tone(523.25, 0, 0.5, 0.06); tone(392, 0.22, 0.8, 0.06); },
+  // отказ доверенного лица: низкий короткий
+  decline: () => { tone(330, 0, 0.25, 0.05); tone(247, 0.16, 0.6, 0.05); },
+  // записано в блок: светлое восходящее трезвучие
+  block: () => { tone(523.25, 0, 0.3, 0.05); tone(659.25, 0.12, 0.3, 0.05); tone(783.99, 0.24, 0.9, 0.06); },
+};
+function play(name) {
+  if (!state?.sound || !audioReady()) return;
+  try { SOUNDS[name](); } catch { /* звук — украшение, показ важнее */ }
+}
+let heard = { id: null, call: false, paused: false, declined: false, block: false };
+function soundsFor(p) {
+  const t = p?.transfer;
+  const now = {
+    id: p?.id ?? null,
+    call: !!(p && (p.on_call || p.device?.on_call)),
+    paused: !!t && t.risk.level === 'high',
+    declined: t?.status === 'declined',
+    block: !!p?.ledger.flags.some((f) => f.status === 'done'),
+  };
+  if (now.id === heard.id) {            // новая сессия начинается молча: звучат только перемены
+    if (now.block && !heard.block) play('block');
+    else if (now.declined && !heard.declined) play('decline');
+    else if (now.paused && !heard.paused) play('pause');
+    else if (now.call && !heard.call) play('call');
+  }
+  heard = now;
+}
+
+// --------------------------------------------------------------- запись отметки в реестр: путь и прогресс
+const CHAIN_EXPECT_MS = 9000;          // замер на стенде: отметка попадает в блок за 8–9 с
+const CHAIN_STEPS = [
+  [0, 'Банк А подписывает отметку: хэш счёта и схема обмана'],
+  [0.3, 'Узлы обоих банков проверяют запись и согласуют её'],
+  [0.62, 'Блок записывается в реестр у Банка А и Банка Б'],
+];
+let chain = { key: '', start: 0, done: false, hide: null };
+function chainFlash(p) {
+  const box = $('chain-flash');
+  const flags = p?.ledger.flags || [];
+  const pending = flags.find((f) => f.status === 'pending');
+  const done = flags.find((f) => f.status === 'done');
+  const key = p && flags.length ? `${p.id}:${flags[0].at}` : '';
+  if (!key || p.second_act) { box.classList.add('hidden'); chain = { key: '', start: 0, done: false, hide: null }; return; }
+  if (chain.key !== key) {
+    clearTimeout(chain.hide);
+    // отметка уже в блоке, а анимацию мы не показывали (экран открыли позже) — не показываем задним числом
+    if (done && !pending) { chain = { key, start: 0, done: true, hide: null }; box.classList.add('hidden'); return; }
+    chain = { key, start: Date.now(), done: false, hide: null };
+    box.classList.remove('hidden', 'done');
+    $('cf-title').textContent = 'Счёт мошенника уходит в общий реестр банков';
+  }
+  if (done && !chain.done) {
+    chain.done = true;
+    box.classList.add('done');
+    $('cf-title').textContent = 'Записано в блок — счёт мошенника видят все банки';
+    $('cf-step').textContent = done.tx_id ? `транзакция ${done.tx_id.slice(0, 20)}… · в блоке только хэш счёта` : 'в блоке только хэш счёта';
+    chain.hide = setTimeout(() => box.classList.add('hidden'), 7000);
+  }
+  chainTick();
+}
+function chainTick() {
+  if (!chain.key || $('chain-flash').classList.contains('hidden')) return;
+  // прогресс — оценка по времени: быстро до 90%, дальше ждём настоящего подтверждения из реестра
+  const elapsed = Date.now() - chain.start;
+  const k = chain.done ? 1 : Math.min(0.94, 0.9 * (1 - Math.exp(-elapsed / (CHAIN_EXPECT_MS / 2.3))) + Math.min(0.04, elapsed / 400000));
+  $('cf-bar').style.width = `${Math.round(k * 100)}%`;
+  $('cf-wire1').style.width = `${Math.round(Math.min(1, k / 0.45) * 100)}%`;
+  $('cf-wire2').style.width = `${Math.round(Math.max(0, Math.min(1, (k - 0.5) / 0.45)) * 100)}%`;
+  $('cf-l').classList.toggle('on', k >= 0.45);
+  $('cf-b').classList.toggle('on', chain.done);
+  if (!chain.done) {
+    const step = [...CHAIN_STEPS].reverse().find(([from]) => k >= from);
+    $('cf-step').textContent = `${step[1]} · ${Math.max(1, Math.round(elapsed / 1000))} с`;
+  }
+}
+setInterval(chainTick, 120);
+
+// --------------------------------------------------------------- кабинет банка вместо сцены
+function showBank(on) {
+  const frame = $('bank-frame');
+  if (on && !frame.getAttribute('src')) {
+    const q = new URLSearchParams(location.search);
+    q.set('embed', '1');
+    frame.setAttribute('src', `bank.html?${q}${location.hash}`);
+  }
+  frame.classList.toggle('hidden', !on);
+  $('brand-sub').textContent = on ? 'кабинет банка · антифрод' : 'живое демо';
+}
+
 function render() {
   if (!state) return;
+  showBank(state.view === 'bank');
+  $('sound-hint').classList.toggle('hidden', !state.sound || audioReady());
+  soundsFor(state.pinned);
+  chainFlash(state.view === 'bank' ? null : state.pinned);
   const url = joinUrl(state);
   if (qrFor !== url) {
     qrFor = url;

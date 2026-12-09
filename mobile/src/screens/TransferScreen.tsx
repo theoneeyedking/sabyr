@@ -22,6 +22,13 @@ export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
   const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState<'account' | 'amount' | null>(null);
   const [recent, setRecent] = useState<Recipient[]>([]);
+  // Проверка идёт несколько секунд (модели риска, реестр банков, формулировка причин) — показываем, что происходит
+  const [checkStep, setCheckStep] = useState(0);
+  useEffect(() => {
+    if (!busy) { setCheckStep(0); return undefined; }
+    const id = setInterval(() => setCheckStep((n) => Math.min(n + 1, CHECK_STEPS.length - 1)), 1400);
+    return () => clearInterval(id);
+  }, [busy]);
 
   // Недавние получатели: пожилому человеку проще нажать на имя, чем набирать номер счёта.
   useEffect(() => {
@@ -61,10 +68,22 @@ export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
       title={t('transfer.title')} onBack={() => navigation.goBack()} backLabel={t('common.back')}
       testID="screen-transfer"
       footer={
-        <Button
-          label={busy ? t('transfer.checking') : t('transfer.continue')} onPress={() => void submit()}
-          disabled={!ready || busy} testID="transfer-continue" icon={busy ? undefined : 'arrowRight'}
-        />
+        <View style={styles.footer}>
+          {busy ? (
+            <View style={styles.check} testID="check-steps" accessibilityLiveRegion="polite">
+              {CHECK_STEPS.map((key, i) => (
+                <View key={key} style={styles.checkRow}>
+                  <View style={[styles.checkDot, i < checkStep && styles.checkDotDone, i === checkStep && styles.checkDotNow]} />
+                  <Text style={[styles.checkText, i > checkStep && styles.checkTextLater]}>{t(key)}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <Button
+            label={busy ? t('transfer.checking') : t('transfer.continue')} onPress={() => void submit()}
+            disabled={!ready || busy} testID="transfer-continue" icon={busy ? undefined : 'arrowRight'}
+          />
+        </View>
       }
     >
       <Reveal style={[styles.field, styles.amountField, focus === 'amount' && styles.fieldFocus]}>
@@ -142,7 +161,18 @@ export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
   );
 }
 
+/** Что Sabyr делает, пока клиент ждёт: шаги настоящей проверки, по порядку. */
+const CHECK_STEPS = ['transfer.checkRecipient', 'transfer.checkLedger', 'transfer.checkSigns'] as const;
+
 const styles = StyleSheet.create({
+  footer: { gap: space.sm + 2 },
+  check: { gap: 8, backgroundColor: colors.accentSoft, borderRadius: radius.card, paddingHorizontal: space.md, paddingVertical: space.sm + 4 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  checkDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.accent, opacity: 0.45 },
+  checkDotNow: { opacity: 1, backgroundColor: colors.surface },
+  checkDotDone: { opacity: 1, backgroundColor: colors.accent },
+  checkText: { flex: 1, fontFamily: fonts.medium, fontSize: font.small, color: colors.ink },
+  checkTextLater: { color: colors.inkSoft },
   field: {
     gap: 4, backgroundColor: colors.surface, borderRadius: radius.card, paddingHorizontal: space.md + 4,
     paddingTop: space.md, paddingBottom: space.sm + 2, borderWidth: 2, borderColor: 'transparent', ...shadow.card,

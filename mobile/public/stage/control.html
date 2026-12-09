@@ -33,6 +33,16 @@
       </div>
       <button class="btn big soft" id="second-act" disabled>Акт 2: Банк Б переводит на тот же счёт</button>
       <div class="note" id="hint">Ждём, пока доброволец войдёт по QR-коду с экрана сцены.</div>
+      <div class="row" style="justify-content:space-between">
+        <div class="row">
+          <span class="note">На проекторе:</span>
+          <div class="seg" id="view"><button type="button" data-view="scene">Сцена</button><button type="button" data-view="bank">Кабинет банка</button></div>
+        </div>
+        <div class="row">
+          <button class="btn soft" id="sound" type="button">Звуки: вкл</button>
+          <a class="btn soft" id="open-bank" target="_blank" rel="noopener">Кабинет банка в отдельном окне</a>
+        </div>
+      </div>
     </section>
 
     <div class="grid2">
@@ -133,6 +143,8 @@ $('approve').onclick = () => act('POST', '/trusted', { decision: 'approve' }, $(
 $('second-act').onclick = () => act('POST', '/second-act', undefined, $('second-act'));
 $('reset').onclick = () => { if (confirm('Сбросить демо? Все текущие сессии закончатся.')) act('POST', '/reset', undefined, $('reset')); };
 $('lang').onchange = (e) => act('POST', '/settings', { lang: e.target.value });
+$('view').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) act('POST', '/settings', { view: b.dataset.view }); };
+$('sound').onclick = () => act('POST', '/settings', { sound: !state.sound });
 $('copy-join').onclick = async () => {
   try { await navigator.clipboard.writeText(joinUrl(state)); $('copy-join').textContent = 'Скопировано'; } catch { /* нет доступа */ }
   setTimeout(() => { $('copy-join').textContent = 'Скопировать ссылку добровольца'; }, 1500);
@@ -163,6 +175,9 @@ function render() {
   $('local-warning').classList.toggle('hidden', !joinUrlIsLocal(state));
   $('open-screen').href = `index.html${location.search}`;
   $('open-health').href = `health.html${location.search}`;
+  $('open-bank').href = `bank.html${location.search}`;
+  for (const b of $('view').children) b.classList.toggle('on', b.dataset.view === (state.view || 'scene'));
+  $('sound').textContent = state.sound ? 'Звуки на сцене: вкл' : 'Звуки на сцене: выкл';
   $('lang').value = state.lang;
 
   $('call').disabled = !p;
