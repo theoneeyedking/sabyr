@@ -56,7 +56,7 @@
 | 51 | Казахские тексты | ✅ 09.12: все тексты в [kz-texts.md](kz-texts.md), исправлены 4 ошибки, 15 сомнительных мест — носителю языка |
 | 52 | Речь и запасная запись | ✅ 09.12: [speech.md](speech.md) (5 и 3 минуты, сценарий сцены, запасные ветки); `docs/backup/sabyr-demo.mp4` (`mobile/e2e/record_backup.js`) |
 
-Тесты на 09.12: backend 178/178, ML 37/37, mobile tsc + jest 50/50, чейнкод ok. Замеры — в [final-runbook.md](final-runbook.md).
+Тесты на 09.12: backend 178/178, ML 37/37, mobile tsc + jest 50/50, чейнкод ok. `make preflight` — «Можно показывать», затем пять полных прогонов сценария подряд через публичный адрес со сбросом после каждого (iPhone 15, Pixel 7, iPhone SE, iPhone 15, Pixel 7 — движки Playwright): 5 из 5; пауза через 4,9–7,5 с, отказ 0,7–1,0 с, второй акт 8,8–10,1 с. Замеры — в [final-runbook.md](final-runbook.md).
 
 Тесты на 06.12 (вечер): backend 174/174, ML 37/37, mobile tsc + jest 50/50, чейнкод ok.
 
