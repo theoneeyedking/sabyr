@@ -22,9 +22,12 @@ from . import ledger_blocks
 
 
 def _session_for(stage: Stage, transfer: Transfer) -> DemoSession | None:
-    """Перевод относится к сцене, если его отправил доброволец сессии или он пришёл на счёт мошенника сессии."""
-    return (stage.sessions.filter(client_id=transfer.sender_account.owner_id).first()
-            or stage.sessions.filter(scam_account_id=transfer.recipient_account_id).first())
+    """Досье — только по переводу, который доброволец сессии этой сцены сделал после входа. Залитая история и
+    второй акт (клиент другого банка: его доказательства хранит Банк Б) сюда не попадают."""
+    session = stage.sessions.filter(client_id=transfer.sender_account.owner_id).first()
+    if session is None or transfer.created_at < session.created_at:
+        return None
+    return session
 
 
 def build(stage: Stage, transfer_id, lang: str = "ru") -> dict | None:
@@ -61,7 +64,9 @@ def build(stage: Stage, transfer_id, lang: str = "ru") -> dict | None:
         "client": {"name": _short_name(transfer.sender_account.owner.full_name), "bank": transfer.sender_account.bank.name},
         "recipient": {"account": _mask(transfer.recipient_account.number), "bank": transfer.recipient_account.bank.name},
         "shown": {
-            "at": transfer.created_at.isoformat(), "score": transfer.risk_score, "level": transfer.risk_level,
+            # время показа — из сохранённого доказательства; нет доказательства — предупреждения не было
+            "warned": ev is not None,
+            "at": (ev.warning.get("shown_at") if ev else None) or transfer.created_at.isoformat(), "score": transfer.risk_score, "level": transfer.risk_level,
             "scheme": scheme_info(transfer.scheme, lang)["title"],
             "reasons": [{"code": r["code"], "ru": r["ru"], "kz": r["kz"], "source": r.get("source", "template"),
                          "rule": bool(r.get("rule"))} for r in transfer.reasons],

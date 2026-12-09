@@ -86,3 +86,20 @@ def test_no_questions_rate_counts_real_transfers(stage, operator, ledger):
     assert calm["risk"]["level"] == "low"                             # сыну, привычная сумма — без вопросов
     check(api, body["recipient"])                                     # на счёт мошенника — пауза
     assert operator.get(f"/api/stage/{stage.code}/bank").json()["no_questions"] == {"checked": 2, "passed": 1, "share": 50}
+
+
+def test_no_dossier_for_second_act_and_seeded_history(stage, operator, ledger):
+    """Второй акт — клиент другого банка, залитая история — не спор: досье по ним не строится."""
+    from bank.models import Transfer
+
+    flags.set_flag("dispute_dossier", True)
+    _, body, _ = _stopped_transfer(stage, operator)
+    session = DemoSession.objects.get(id=body["session_id"])
+    act2 = operator.post(f"/api/stage/{stage.code}/second-act").json()
+    second = Transfer.objects.filter(recipient_account=session.scam_account).exclude(
+        sender_account__owner=session.client).order_by("-created_at").first()
+    assert act2 and second is not None
+    assert operator.get(f"/api/stage/{stage.code}/dossier/{second.id}").status_code == 404
+    old = Transfer.objects.filter(sender_account__owner=session.client, created_at__lt=session.created_at).first()
+    assert old is not None
+    assert operator.get(f"/api/stage/{stage.code}/dossier/{old.id}").status_code == 404

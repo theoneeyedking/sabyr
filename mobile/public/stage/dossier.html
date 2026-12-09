@@ -68,7 +68,8 @@ const hms = (iso) => (iso ? new Date(iso).toLocaleTimeString('ru-RU', { hour: '2
 const day = (iso) => new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
 function timeline(d) {
-  const rows = [{ at: d.shown.at, html: `<b>Клиенту показано предупреждение</b> — риск ${d.shown.score}, пауза перед переводом` }];
+  const rows = [];
+  if (d.shown.warned) rows.push({ at: d.shown.at, html: `<b>Клиенту показано предупреждение</b> — риск ${d.shown.score}${d.shown.level === 'high' ? ', пауза перед переводом' : ''}` });
   for (const m of d.dialogue) {
     rows.push({ at: m.at, html: m.role === 'user' ? `<b>Клиент ответил:</b> <q>${esc(m.text)}</q>`
       : `<b>Помощник${m.provider === 'static' ? ' (заготовленный текст)' : ''}:</b> <q>${esc(m.text)}</q>` });
