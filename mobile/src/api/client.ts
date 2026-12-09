@@ -106,6 +106,9 @@ export function createApi(cfg: ApiConfig) {
       request<IncomingRequest>(cfg, 'POST', '/api/trusted/request', { transfer_id: transferId }),
     /** Флаги новых функций (включаются на пульте); на стенде без флагов — 404, всё выключено. */
     flags: () => request<{ flags: Record<string, boolean> }>(cfg, 'GET', '/api/flags'),
+    /** Звонит ли клиенту банк прямо сейчас — ответ колл-центра (флаг call_banner). */
+    callCenterStatus: () =>
+      request<{ bank_calling: boolean; source: 'stage_control' | 'not_connected' }>(cfg, 'GET', '/api/callcenter/status'),
     // живое демо на сцене
     joinDemo: (code: string, deviceId: string) =>
       request<DemoJoin>(cfg, 'POST', `/api/demo/${encodeURIComponent(code)}/join`, { device_id: deviceId }),

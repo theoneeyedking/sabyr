@@ -79,6 +79,25 @@ const FEATURES = {
       await shot('after');
     },
   },
+  // B3. Баннер «Банк вам сейчас не звонит»: приложение открыто во время звонка; ответ колл-центра задаёт пульт
+  call_banner: {
+    title: 'B3 Баннер «Банк вам сейчас не звонит»', flags: ['call_banner'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      must(!(await page.$(tid('bank-not-calling'))), 'баннер показан без звонка');
+      await shot('before');
+      await op('POST', `/api/stage/${code}/call`, { on_call: true });
+      await page.waitForSelector(tid('bank-not-calling'), { timeout: 30000 });
+      note(await page.$eval(tid('bank-not-calling'), (el) => el.textContent.trim().slice(0, 60)));
+      await shot('after');
+      await op('POST', `/api/stage/${code}/callcenter`, { bank_calling: true });
+      await page.waitForSelector(tid('bank-calling'), { timeout: 30000 });
+      await shot('bank-calling');
+      await op('POST', `/api/stage/${code}/call`, { on_call: false });
+      await page.waitForSelector(tid('bank-calling'), { state: 'detached', timeout: 30000 });
+      await op('POST', `/api/stage/${code}/callcenter`, { bank_calling: false });
+    },
+  },
 };
 
 // ---------------------------------------------------------------- прогон
@@ -121,6 +140,7 @@ const FEATURES = {
         page.on('pageerror', (e) => r.notes.push(`ошибка страницы: ${String(e.message).slice(0, 140)}`));
         const shot = async (n) => {
           const file = `${slug}-${n}.png`;
+          await sleep(700);   // дать закончиться анимации появления
           await page.screenshot({ path: path.join(OUT, file) }).catch(() => undefined);
           r.shots.push(file);
         };

@@ -392,11 +392,28 @@ def stage_state(stage: Stage) -> dict:
         "view": stage.view,
         "sound": stage.sound,
         "flags": flag_service.values(),
+        **_feature_state(stage),
         "sessions": [{"id": s.id, "created_at": s.created_at.isoformat(), "on_call": s.on_call,
                       "device_native": s.device_native, "device_call": s.device_call,
                       "pinned": s.id == stage.pinned_id} for s in sessions],
         "pinned": session_snapshot(pinned, stage.lang) if pinned else None,
     }
+
+
+def _feature_state(stage: Stage) -> dict:
+    """Состояние новых функций для пульта и экрана сцены — только тех, чей флаг включён."""
+    extra = {}
+    if flag_service.enabled("call_banner"):
+        from features import callcenter   # features читает модели сцены — импорт здесь, без цикла
+
+        extra["callcenter"] = callcenter.stage_status(stage)
+    return extra
+
+
+def notify_stage_sessions(stage: Stage) -> None:
+    """Попросить все телефоны сцены перечитать своё состояние (настройка, общая для сцены, изменилась)."""
+    for session_id in stage.sessions.values_list("id", flat=True):
+        send_session(session_id, {"type": "changed"})
 
 
 def pinned_session(stage: Stage) -> DemoSession:

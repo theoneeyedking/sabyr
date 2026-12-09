@@ -39,6 +39,10 @@ export const kz: Record<I18nKey, string> = {
   'login.feature3': 'Жақын адамыңыз аударымды растайды',
   'home.logout': 'Шығу',
   'home.language': 'Тіл',
+  'home.bankNotCallingTitle': 'Банк сізге қазір қоңырау шалып тұрған жоқ',
+  'home.bankNotCallingText': 'Тексердік: банктің байланыс орталығы сізбен қазір сөйлесіп тұрған жоқ. Қоңырау шалушы өзін банк қызметкерімін десе — ол алаяқ. Тұтқаны қойыңыз.',
+  'home.bankCallingTitle': 'Сізге банк қоңырау шалып тұр',
+  'home.bankCallingText': 'Қоңырауды банктің байланыс орталығы растады. Банк ешқашан ақша аударуды немесе SMS кодын айтуды сұрамайды.',
   'home.protected': 'Sabyr қорғап тұр',
 
   'transfer.title': 'Аударым',
