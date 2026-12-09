@@ -8,6 +8,7 @@
 #   ENGINE=piper                 — Piper, голоса: dmitri, denis, ruslan (мужские), irina (женский).
 # Движок ставится как Python-пакет внутри Docker-образа проекта (sabyr-backend), модели скачиваются во временную папку,
 #   ONLY="s-money s-deploy"      — только реплики этих слайдов; остальные дорожки и их длительности остаются
+#   ONLY="s-story-2 s-flow-0"    — только отдельные реплики (слайд и номер шага)
 # mp3 кладутся в mobile/public/pitch/play/voice/. Нужны docker, curl, ffmpeg и python3.
 # Запускайте сами: скрипт скачивает и выполняет стороннюю программу (в контейнере, без доступа к проекту).
 #
@@ -231,7 +232,8 @@ fetch_voice "$VOICE"
 python3 "$ROOT/scripts/pitch_voice.py" --say | awk -F'\t' -v v="$VOICE" '{ print $1 "\t" v "\t" $2 }' > "$WORK/lines.tsv"
 if [ -n "${ONLY:-}" ]; then
   # ONLY="s-money s-deploy" — озвучить только реплики этих слайдов (тем же голосом), остальные дорожки не трогать
-  pattern="^($(echo $ONLY | tr ' ' '|'))-"
+  # можно и отдельные реплики: ONLY="s-story-2 s-flow-0" (ключ целиком — слайд и номер шага)
+  pattern="^($(echo $ONLY | tr ' ' '|'))(-|$(printf '\t'))"
   grep -E "$pattern" "$WORK/lines.tsv" > "$WORK/lines.only" || { echo "Нет реплик для ONLY=$ONLY"; exit 1; }
   mv "$WORK/lines.only" "$WORK/lines.tsv"
   export PARTS_BASE="$OUT/parts.json"

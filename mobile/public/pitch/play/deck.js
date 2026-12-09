@@ -27,6 +27,13 @@
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('sabyr-deck') : null;
 
   const slides = $$('.slide');
+  // Показ на 5 минут (?slides&show): основная линия — эти слайды по порядку; остальные — приложение,
+  // вызываются одной клавишей (цифра), Esc или 0 возвращает на место. Раскладка по времени — docs/speech.md.
+  const SHOW = ['s-story', 's-scale', 's-exists', 's-live', 's-money', 's-deploy', 's-honest', 's-end'];
+  const showMode = params.has('show');
+  const line = showMode ? SHOW.map((id) => slides.findIndex((sl) => sl.id === id)).filter((n) => n >= 0) : slides.map((_, n) => n);
+  const appendix = slides.map((_, n) => n).filter((n) => !line.includes(n));
+  let ret = null;   // куда вернуться из приложения
   const stepped = (sl) => $$('[data-in],[data-out],[data-only]', sl);
   const nums = (v) => (v == null ? [] : String(v).split(',').map(Number));
   const stepsOf = (sl) => {
@@ -48,7 +55,8 @@
   let s = 0;
   let startedAt = null;
   let slideAt = Date.now();
-  let captions = true;
+  // в фильме субтитры включены; на выступлении (?slides) текст реплик — в окне ведущего, на экране его включает T
+  let captions = filmMode || params.has('cap');
 
   const money = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   function count(el) {
@@ -128,16 +136,32 @@
   function next() {
     if (startedAt == null) startedAt = Date.now();
     $('#hint').hidden = true;
+    const at = line.indexOf(i);
     if (s < stepsOf(slides[i])) go(i, s + 1);
-    else if (i < slides.length - 1) go(i + 1, 0);
+    else if (at === -1) back();                                   // слайд приложения досмотрен — назад в показ
+    else if (at < line.length - 1) go(line[at + 1], 0);
   }
   function prev() {
+    const at = line.indexOf(i);
     if (s > 0) go(i, s - 1);
-    else if (i > 0) go(i - 1, stepsOf(slides[i - 1]));
+    else if (at === -1) back();
+    else if (at > 0) go(line[at - 1], stepsOf(slides[line[at - 1]]));
+  }
+  // приложение: слайд вне основной линии, сразу целиком
+  function openAppendix(n) {
+    const idx = appendix[n];
+    if (idx == null) return;
+    if (line.includes(i)) ret = { i, s };
+    go(idx, stepsOf(slides[idx]));
+  }
+  function back() {
+    if (ret) go(ret.i, ret.s); else go(line[0], 0);
+    ret = null;
   }
   function home() {
     startedAt = null;
-    go(0, 0);
+    ret = null;
+    go(line[0], 0);
   }
 
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -455,12 +479,19 @@
     addEventListener('orientationchange', () => setTimeout(fit, 250)); // iOS сообщает новые размеры с задержкой
     window.visualViewport?.addEventListener('resize', fit);
     const [hi, hs] = location.hash.slice(1).split('.').map(Number);
-    go(Number.isFinite(hi) && hi > 0 ? hi - 1 : 0, Number.isFinite(hs) ? hs : 0, true);
+    go(Number.isFinite(hi) && hi > 0 ? hi - 1 : line[0], Number.isFinite(hs) ? hs : 0, true);
     requestAnimationFrame(() => slides.forEach((sl) => sl.classList.remove('snap')));
+    if (params.has('bare')) document.body.classList.add('bare');   // слайд внутри экрана режиссёра: без кнопок
+    setTimeout(() => { $('#hint').hidden = true; }, 6000);          // подсказка клавиш не висит над заголовком
+    if (showMode) {
+      $('#hint').innerHTML = '<b>→</b> дальше · <b>1–9</b> — слайд из приложения · <b>Esc</b> — вернуться · <b>P</b> — окно ведущего';
+    }
 
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
+      if (showMode && /^[1-9]$/.test(k)) { openAppendix(Number(k) - 1); wake(); return; }
+      if (showMode && (k === 'Escape' || k === '0')) { back(); wake(); return; }
       if (k === 'ArrowRight' || k === ' ' || k === 'PageDown' || k === 'Enter') { e.preventDefault(); next(); }
       else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); prev(); }
       else if (k === 'Home') home();
@@ -490,6 +521,10 @@
       if (data.cmd === 'next') next();
       if (data.cmd === 'prev') prev();
       if (data.cmd === 'home') home();
+      if (data.cmd === 'goto') {                                    // экран режиссёра ставит нужный слайд и шаг
+        const idx = slides.findIndex((sl) => sl.id === data.id);
+        if (idx >= 0) go(idx, data.step === 'last' ? stepsOf(slides[idx]) : Number(data.step) || 0);
+      }
     });
   }
 
