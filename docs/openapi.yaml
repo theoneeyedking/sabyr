@@ -1141,6 +1141,32 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/stage/heartbeat:
+    post:
+      operationId: stage_heartbeat_create
+      summary: Отметка служебного процесса стенда (сторож туннеля)
+      tags:
+      - stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageHeartbeat'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageHeartbeat'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageHeartbeat'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/statements/{token}:
     get:
       operationId: statements_retrieve
@@ -2031,6 +2057,17 @@ components:
           type: boolean
       required:
       - enabled
+    StageHeartbeat:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 32
+        detail:
+          type: object
+          additionalProperties: {}
+      required:
+      - name
     StageLabelRequest:
       type: object
       properties:

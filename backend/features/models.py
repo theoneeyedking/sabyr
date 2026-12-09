@@ -68,3 +68,10 @@ class AnalystLabel(models.Model):
     transfer = models.OneToOneField("bank.Transfer", on_delete=models.CASCADE, related_name="analyst_label")
     label = models.CharField(max_length=16)        # confirmed | false_positive
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class Heartbeat(models.Model):
+    """D1. Отметка служебного процесса стенда (сторож туннеля): когда отмечался в последний раз и что сообщил."""
+    name = models.CharField(max_length=32, unique=True)
+    detail = models.JSONField(default=dict)
+    at = models.DateTimeField(auto_now=True)

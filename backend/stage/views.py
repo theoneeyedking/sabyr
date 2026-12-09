@@ -403,6 +403,22 @@ def health(request):
     return Response(health_checks.report())
 
 
+@extend_schema(summary="Отметка служебного процесса стенда (сторож туннеля)", tags=TAG, auth=[],
+               request=inline_serializer("StageHeartbeat", {"name": serializers.CharField(max_length=32),
+                                                            "detail": serializers.DictField(required=False)}),
+               responses={200: OpenApiTypes.OBJECT})
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def heartbeat(request):
+    from features import health_extra
+
+    _operator_stage(request)
+    data = parse(inline_serializer("StageHeartbeatIn", {"name": serializers.CharField(max_length=32),
+                                                        "detail": serializers.DictField(required=False)}), request.data)
+    return Response(health_extra.beat(data["name"], data.get("detail") or {}))
+
+
 @extend_schema(summary="Проба LLM одним настоящим запросом (расходует лимит ключа)", tags=TAG, auth=[], request=None,
                responses={200: OpenApiTypes.OBJECT})
 @api_view(["POST"])

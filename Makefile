@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -41,8 +41,9 @@ stage-up: .env ## Весь стенд живого демо одной кома�
 	$(MAKE) demo-start COMPOSE="$(PROD_COMPOSE)"
 	$(PROD_COMPOSE) --profile ledger up -d web
 	@# сервис речи поднимается, только если голоса уже скачаны: без него нет лишь кнопки «Прослушать»
-	@if [ -s "$$HOME/.cache/sabyr-piper/kk_KZ-issai-high.onnx" ]; then $(PROD_COMPOSE) --profile voice up -d tts; else echo "· сервис речи не поднят: голоса не скачаны (make voice-up)"; fi
+	@if [ -s "$$HOME/.cache/sabyr-piper/kk_KZ-issai-high.onnx" ]; then $(PROD_COMPOSE) --profile voice up -d tts || echo "· сервис речи не поднят — кнопки «Прослушать» не будет (make voice-up)"; else echo "· сервис речи не поднят: голоса не скачаны (make voice-up)"; fi
 	$(MAKE) tunnel
+	$(MAKE) tunnel-watch
 	python3 scripts/preflight.py
 
 stage-up-golden: .env ## Стенд строго из последнего золотого тега (проверенная версия для сцены), main не важен
@@ -78,7 +79,24 @@ voice-up: ## Сервис речи для кнопки «Прослушать» 
 	scripts/tts_voices.sh
 	$(PROD_COMPOSE) --profile voice up -d --build tts
 
-tunnel-stop: ## Закрыть публичный адрес
+WATCH_DIR = $(HOME)/.cache/sabyr
+tunnel-watch: ## Сторож туннеля в фоне: сам перезапускает упавший туннель и обновляет QR (журнал — ~/.cache/sabyr/tunnel-watch.log)
+	@mkdir -p $(WATCH_DIR)
+	@if [ -f $(WATCH_DIR)/tunnel-watch.pid ] && kill -0 "$$(cat $(WATCH_DIR)/tunnel-watch.pid)" 2>/dev/null; then \
+	  echo "Сторож туннеля уже работает (pid $$(cat $(WATCH_DIR)/tunnel-watch.pid))"; \
+	else \
+	  nohup python3 scripts/tunnel_watch.py >> $(WATCH_DIR)/tunnel-watch.log 2>&1 & echo $$! > $(WATCH_DIR)/tunnel-watch.pid; \
+	  echo "Сторож туннеля запущен (pid $$(cat $(WATCH_DIR)/tunnel-watch.pid)), журнал: $(WATCH_DIR)/tunnel-watch.log"; \
+	fi
+
+tunnel-watch-stop: ## Остановить сторожа туннеля
+	@if [ -f $(WATCH_DIR)/tunnel-watch.pid ]; then kill "$$(cat $(WATCH_DIR)/tunnel-watch.pid)" 2>/dev/null || true; \
+	  : > $(WATCH_DIR)/tunnel-watch.pid; echo "Сторож туннеля остановлен"; fi
+
+final-check: ## Последняя проверка перед выходом на сцену: версия, стенд, адрес, сторож, питание, запасная запись
+	python3 scripts/final_check.py
+
+tunnel-stop: tunnel-watch-stop ## Закрыть публичный адрес
 	$(PROD_COMPOSE) --profile tunnel --profile tunnel-named stop tunnel tunnel-named
 	@python3 scripts/stage_public.py --clear
 
