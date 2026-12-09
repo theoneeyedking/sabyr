@@ -73,7 +73,9 @@ def cabinet(stage) -> list[dict]:
     """Сообщения владельцев счетов этой сцены — для кабинета банка."""
     rows = (RecipientReport.objects.filter(account__demo_session__stage=stage)
             .select_related("account").order_by("-created_at"))
-    return [{"account": r.account.number, "hash": hashing.account_hash(r.account.number),
+    from stage.bank import _mask   # в кабинете номера счетов — только с маской
+
+    return [{"account": _mask(r.account.number), "hash": hashing.account_hash(r.account.number),
              "at": r.created_at.isoformat(), "signs": r.detail.get("signs", []),
              "incoming_24h": r.detail.get("incoming_24h"), "senders": r.detail.get("senders")} for r in rows]
 

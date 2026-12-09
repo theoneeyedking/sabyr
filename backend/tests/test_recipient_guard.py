@@ -80,7 +80,8 @@ def test_report_is_saved_once_and_shown_in_cabinet(stage, operator, ledger):
     again = api.post("/api/recipient-guard/report").json()
     assert again["reported_at"] == first["reported_at"] and RecipientReport.objects.count() == 1
     rows = operator.get(f"/api/stage/{stage.code}/bank").json()["recipient_reports"]
-    assert len(rows) == 1 and rows[0]["account"] == body["client"]["account"]["number"]
+    number = body["client"]["account"]["number"]
+    assert len(rows) == 1 and rows[0]["account"] == f"{number[:4]} •••• {number[-4:]}"
     assert rows[0]["incoming_24h"] >= 5 and len(rows[0]["signs"]) >= 2
 
 
