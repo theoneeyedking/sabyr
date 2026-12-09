@@ -147,3 +147,12 @@ RATE_LIMIT = {
 } if env_bool("RATE_LIMIT", True) else None
 CHANNEL_LAYERS = {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer",
                               "CONFIG": {"hosts": [REDIS_URL]}}} if REDIS_URL else {}
+
+# Ошибки 500 пишутся в журнал контейнера с трассировкой: при DEBUG=0 Django по умолчанию отправляет их только
+# администраторам по почте, и на стенде причина сбоя терялась (10.12 взаимную блокировку нашли лишь в журнале базы).
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False}},
+}
