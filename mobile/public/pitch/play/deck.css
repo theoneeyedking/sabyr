@@ -416,3 +416,47 @@ body.presenter #pres { display: block; max-width: 940px; margin: 0 auto; padding
 @media (prefers-reduced-motion: reduce) {
   .slide, [data-in], [data-out], [data-only], .gauge .arc, #progress i { transition: none !important; }
 }
+
+/* ---------- Деньги и защита банка ---------- */
+.money { margin-top: 46px; }
+.money .panel { position: relative; padding: 34px 38px; }
+.money .panel p { margin-top: 12px; }
+.money .calc { font-size: 40px !important; font-weight: 700; color: var(--text) !important; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.money .calc b, .money p b { color: var(--em); font-weight: 700; }
+.money .eg { font-size: 26px !important; color: var(--faint) !important; }
+.money .eg b { color: var(--text); }
+.est { display: inline-block; margin-bottom: 14px; padding: 6px 16px; border-radius: 999px; font-size: 21px; font-weight: 600; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--amber); border: 1px solid var(--amber); }
+
+/* ---------- Внедрение и угрозы ---------- */
+.arch { margin-top: 26px; display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 22px; align-items: stretch; }
+.arch .panel { padding: 20px 30px; display: grid; gap: 6px; align-content: start; }
+.arch small { font-size: 21px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); }
+.arch b { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; }
+.arch span { font-size: 26px; line-height: 1.28; color: var(--sub); }
+.arch > i { align-self: center; font-style: normal; font-size: 50px; color: var(--em); }
+.arch-note { margin: 16px 0 0; padding: 14px 28px; border-radius: 24px; font-size: 29px; line-height: 1.32; color: var(--sub); }
+.arch-note b { color: var(--em); font-size: 40px; font-weight: 800; letter-spacing: -0.02em; }
+.threats { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 22px; }
+.threats div { display: grid; grid-template-columns: 1fr; gap: 2px; padding: 12px 26px; border-radius: 22px;
+  background: var(--panel); border: 1px solid var(--line); }
+.threats b { font-size: 28px; font-weight: 700; color: var(--terra); }
+.threats span { font-size: 25px; line-height: 1.28; color: var(--sub); }
+#s-money h2, #s-deploy h2 { font-size: 68px; }
+#s-money .src { bottom: 150px; }
+
+body.tall #s-money h2, body.tall #s-deploy h2 { font-size: 64px; }
+/* поверх трёхмерной сцены блоки слайда «Внедрение» получают плотную подложку — иначе текст тонет в окнах города */
+body.has3d .arch .panel, body.has3d .arch-note, body.has3d .threats div { background: rgba(10, 20, 36, 0.86); backdrop-filter: blur(8px); border: 1px solid var(--line); }
+body.tall .money .calc { font-size: 44px !important; }
+body.tall .money .eg { font-size: 28px !important; }
+body.tall #s-money .src { display: none; }
+body.tall .arch { grid-template-columns: 1fr; gap: 10px; margin-top: 24px; }
+body.tall .arch > i { display: none; }
+body.tall .arch .panel { padding: 12px 28px; border-radius: 24px; gap: 2px; }
+body.tall .arch b { font-size: 36px; }
+body.tall .arch-note { font-size: 27px; margin-top: 10px; padding: 12px 28px; }
+body.tall .threats { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+body.tall .threats div { grid-template-columns: 1fr; gap: 2px; padding: 10px 20px; align-content: start; }
+body.tall .threats b { font-size: 26px; }
+body.tall .threats span { font-size: 23px; }

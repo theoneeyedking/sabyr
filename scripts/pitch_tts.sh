@@ -7,6 +7,7 @@
 #                                  aidar, eugene (мужские). Звучит естественнее. Модели — CC BY-NC (некоммерческое использование).
 #   ENGINE=piper                 — Piper, голоса: dmitri, denis, ruslan (мужские), irina (женский).
 # Движок ставится как Python-пакет внутри Docker-образа проекта (sabyr-backend), модели скачиваются во временную папку,
+#   ONLY="s-money s-deploy"      — только реплики этих слайдов; остальные дорожки и их длительности остаются
 # mp3 кладутся в mobile/public/pitch/play/voice/. Нужны docker, curl, ffmpeg и python3.
 # Запускайте сами: скрипт скачивает и выполняет стороннюю программу (в контейнере, без доступа к проекту).
 #
@@ -180,7 +181,7 @@ run_synth() {
     [ -x "$py" ] || { echo "Нет окружения $py — см. подготовку в scripts/pitch_tts.sh (run_synth)"; exit 1; }
     # образец голоса без VoiceDesign: scripts/pitch_voice_ref.mp3 — прежняя первая реплика демо (Silero, eugene)
     export REF_AUDIO="${REF_AUDIO:-$ROOT/scripts/pitch_voice_ref.mp3}"
-    echo "Синтез Qwen3-TTS на видеокарте…"
+    echo "Синтез Qwen3-TTS (видеокарта, а без неё — процессор: DEVICE=cpu)…"
     "$py" "$ROOT/scripts/pitch_tts_qwen.py" "$WORK" "$models"
     return
   fi
@@ -228,6 +229,13 @@ fi
 
 fetch_voice "$VOICE"
 python3 "$ROOT/scripts/pitch_voice.py" --say | awk -F'\t' -v v="$VOICE" '{ print $1 "\t" v "\t" $2 }' > "$WORK/lines.tsv"
+if [ -n "${ONLY:-}" ]; then
+  # ONLY="s-money s-deploy" — озвучить только реплики этих слайдов (тем же голосом), остальные дорожки не трогать
+  pattern="^($(echo $ONLY | tr ' ' '|'))-"
+  grep -E "$pattern" "$WORK/lines.tsv" > "$WORK/lines.only" || { echo "Нет реплик для ONLY=$ONLY"; exit 1; }
+  mv "$WORK/lines.only" "$WORK/lines.tsv"
+  export PARTS_BASE="$OUT/parts.json"
+fi
 run_synth
 
 count=0

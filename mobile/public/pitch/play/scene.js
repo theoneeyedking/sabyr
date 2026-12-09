@@ -73,6 +73,20 @@ const BEATS = {
     { cam: [1.5, 18, 22], look: [1.5, 9, -22], state: { dome: 1, flag: 1, block1: 1, block2: 1, warn: 1 },
       bubbles: [{ follow: 'block2', tone: 'code', text: 'доказательство предупреждения' }] },
   ],
+  // деньги и защита банка: банки и реестр между ними — те же места действия, что в шаге про реестр
+  's-money': [
+    { cam: [1.5, 15, 26], look: [1.5, 7, -22], state: { dome: 1, flag: 1, block1: 1, block2: 1 } },
+    { cam: [-9, 8, 10], look: [-12, 4, -12], state: { dome: 1, flag: 1, block1: 1, block2: 1, gulnara: 'happy', token: 'back' } },
+    { cam: [-3, 9.5, 6], look: [-6, 6, -22], state: { dome: 1, flag: 1, block1: 1, block2: 1 } },
+    { cam: [1.5, 18, 22], look: [1.5, 9, -22], state: { dome: 1, flag: 1, block1: 1, block2: 1 } },
+  ],
+  // внедрение: от квартиры клиента — к банку и общему реестру
+  's-deploy': [
+    { cam: [3, 19, 52], look: [1, 8, -20], ease: 0.7, state: { dome: 1, block1: 1, block2: 1 } },
+    { cam: [-6, 12, 14], look: [-6.5, 5, -22], state: { dome: 1, block1: 1, block2: 1, beams: 1 } },
+    { cam: [1.5, 15, 18], look: [1.5, 8, -22], state: { dome: 1, block1: 1, block2: 1, beams: 1 } },
+    { cam: [6, 12, 20], look: [4, 6, -18], state: { dome: 1, flag: 1, block1: 1, block2: 1, warn: 1 } },
+  ],
   's-end': [
     { cam: [-4, 14, 30], look: [-5, 5, -16], state: { dome: 1, block1: 1, block2: 1, gulnara: 'happy' } },
     { cam: [1, 17, 46], look: [0, 7, -20], ease: 0.7, state: { dome: 1, block1: 1, block2: 1, gulnara: 'happy' } },

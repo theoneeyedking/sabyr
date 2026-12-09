@@ -142,6 +142,70 @@
       2.56
     ]
   },
+  "s-money-0": {
+    "file": "s-money-0.mp3",
+    "dur": 1.68,
+    "parts": [
+      1.68
+    ]
+  },
+  "s-money-1": {
+    "file": "s-money-1.mp3",
+    "dur": 9.32,
+    "parts": [
+      6.68,
+      2.64
+    ]
+  },
+  "s-money-2": {
+    "file": "s-money-2.mp3",
+    "dur": 8.8,
+    "parts": [
+      1.16,
+      5.72,
+      1.92
+    ]
+  },
+  "s-money-3": {
+    "file": "s-money-3.mp3",
+    "dur": 8.4,
+    "parts": [
+      1.16,
+      3.8,
+      3.44
+    ]
+  },
+  "s-deploy-0": {
+    "file": "s-deploy-0.mp3",
+    "dur": 1.04,
+    "parts": [
+      1.04
+    ]
+  },
+  "s-deploy-1": {
+    "file": "s-deploy-1.mp3",
+    "dur": 11.0,
+    "parts": [
+      5.96,
+      5.04
+    ]
+  },
+  "s-deploy-2": {
+    "file": "s-deploy-2.mp3",
+    "dur": 7.96,
+    "parts": [
+      2.68,
+      5.28
+    ]
+  },
+  "s-deploy-3": {
+    "file": "s-deploy-3.mp3",
+    "dur": 9.16,
+    "parts": [
+      8.04,
+      1.12
+    ]
+  },
   "s-end-0": {
     "file": "s-end-0.mp3",
     "dur": 3.08,

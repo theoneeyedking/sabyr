@@ -8,6 +8,8 @@
 
     python pitch_tts_qwen.py <рабочая папка> <папка моделей>
 
+DEVICE=cpu — синтез без видеокарты; PARTS_BASE=<parts.json> — дополнить прежние длительности (частичная озвучка).
+
 Читает lines.tsv (имя<TAB>голос<TAB>текст), пишет wav/<имя>.wav и parts.json (длительность каждого предложения —
 по ней демо подсвечивает слова в субтитрах), ref.wav — образец голоса.
 """
@@ -53,8 +55,13 @@ def sentences(text: str) -> list[str]:
     return [s.strip() for s in re.findall(r"[^.!?…]+[.!?…]+[»\")]*\s*|[^.!?…]+$", text) if s.strip()]
 
 
+# DEVICE=cpu — без видеокарты (например, драйвер NVIDIA не собран под новое ядро): в разы медленнее, но голос тот же
+DEVICE = os.environ.get("DEVICE") or ("cuda:0" if torch.cuda.is_available() else "cpu")
+
+
 def load(path: Path) -> Qwen3TTSModel:
-    return Qwen3TTSModel.from_pretrained(str(path), device_map="cuda:0", dtype=torch.bfloat16)
+    return Qwen3TTSModel.from_pretrained(str(path), device_map=DEVICE,
+                                         dtype=torch.bfloat16 if DEVICE.startswith("cuda") else torch.float32)
 
 
 lines = [ln.split("\t", 2) for ln in (work / "lines.tsv").read_text(encoding="utf-8").splitlines() if ln.strip()]
@@ -81,7 +88,8 @@ if CLONE is None and design is None:
     sys.exit("Нет ни модели Base, ни VoiceDesign — см. подготовку в scripts/pitch_tts.sh")
 if CLONE is not None:
     del design
-    torch.cuda.empty_cache()
+    if DEVICE.startswith("cuda"):
+        torch.cuda.empty_cache()
     model = load(CLONE)
     prompt = model.create_voice_clone_prompt(ref_audio=str(work / "ref.wav"), ref_text=REF_TEXT)
 
@@ -139,4 +147,8 @@ for name, _voice, text in lines:
     sf.write(work / "wav" / f"{name}.wav", audio * min(1.0, 0.95 / peak), sr)
     parts[name] = lengths
     print(" ", name, round(len(audio) / sr, 1), "с", flush=True)
+# ONLY (частичная озвучка): длительности остальных реплик берутся из прежнего parts.json (PARTS_BASE)
+base = Path(os.environ.get("PARTS_BASE", ""))
+if os.environ.get("PARTS_BASE") and base.exists():
+    parts = {**json.loads(base.read_text(encoding="utf-8")), **parts}
 (work / "parts.json").write_text(json.dumps(parts, ensure_ascii=False))
