@@ -428,6 +428,31 @@ const FEATURES = {
       await desk.context().close();
     },
   },
+  // E10. SDK: «чужое приложение» из примера проверяет перевод и показывает экран паузы тремя вызовами
+  sdk: {
+    title: 'E10 SDK', flags: [],
+    async run({ page, ctx, code, shot, note }) {
+      await openTransfer(page, code);                      // сессия «на экране» — у приложения; пример входит в свою
+      const host = await ctx.newPage();
+      await host.goto(`${BASE}/sdk/example/?code=${code}`, { timeout: 60000 });
+      await host.waitForFunction(() => document.getElementById('account').value.length > 10, null, { timeout: 30000 });
+      await host.check('#call');
+      await shot('before', host);
+      await host.click('#form button');
+      await host.waitForSelector('#sabyr .sabyr[data-status="cooldown"]', { timeout: 60000 });
+      must((await host.$$('#sabyr .sabyr-reasons li')).length === 3, 'на экране паузы не три причины');
+      must(await host.isDisabled('#sabyr [data-sabyr="confirm"]'), 'подтверждение доступно во время паузы');
+      must(/\d\d:\d\d/.test(await host.textContent('#sabyr [data-sabyr="left"]')), 'нет таймера паузы');
+      await shot('pause', host);
+      await host.click('#sabyr [data-sabyr="cancel"]');
+      await host.waitForSelector('#sabyr .sabyr[data-status="cancelled"]', { timeout: 30000 });
+      const result = (await host.textContent('#result')).trim();
+      must(/остановлен/i.test(result), `итог примера: «${result}»`);
+      note(result);
+      await shot('after', host);
+      await host.close();
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

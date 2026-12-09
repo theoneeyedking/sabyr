@@ -1,0 +1,14 @@
+{
+  "name": "@sabyr/sdk",
+  "version": "0.1.0",
+  "description": "Пауза Sabyr для банковского приложения: сигналы устройства, проверка перевода, экран паузы",
+  "type": "module",
+  "main": "sabyr-sdk.js",
+  "types": "sabyr-sdk.d.ts",
+  "files": ["sabyr-sdk.js", "sabyr-sdk.d.ts", "README.md"],
+  "scripts": {
+    "test": "node --test test/sdk.test.js"
+  },
+  "license": "MIT",
+  "private": true
+}

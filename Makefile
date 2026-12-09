@@ -66,6 +66,14 @@ tunnel: ## Публичный адрес для телефонов (Cloudflare T
 	$(PROD_COMPOSE) --profile $(TUNNEL) up -d --force-recreate $(TUNNEL)
 	@python3 scripts/stage_public.py
 
+sdk: ## Скопировать SDK и пример в mobile/public/sdk — оттуда их раздаёт стенд (/sdk/example/?code=…)
+	mkdir -p mobile/public/sdk/example
+	cp sdk/sabyr-sdk.js sdk/sabyr-sdk.d.ts mobile/public/sdk/
+	cp sdk/example/index.html mobile/public/sdk/example/index.html
+
+test-sdk: ## Тесты SDK (node --test, в сеть не ходят)
+	cd sdk && node --test test/sdk.test.js
+
 voice-up: ## Сервис речи для кнопки «Прослушать» (флаг assistant_voice); голоса — scripts/tts_voices.sh
 	scripts/tts_voices.sh
 	$(PROD_COMPOSE) --profile voice up -d --build tts
