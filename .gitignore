@@ -16,3 +16,6 @@ mobile/android/
 mobile/ios/
 mobile/dist/
 .DS_Store
+
+# Личные постановки задач владельца — не для публичного репозитория
+SABYR_GOAL_*.md

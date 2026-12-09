@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -42,6 +42,15 @@ stage-up: .env ## Весь стенд живого демо одной кома�
 	$(PROD_COMPOSE) --profile ledger up -d web
 	$(MAKE) tunnel
 	python3 scripts/preflight.py
+
+stage-up-golden: .env ## Стенд строго из последнего золотого тега (проверенная версия для сцены), main не важен
+	scripts/golden.sh up
+
+golden-tag: ## Пометить текущий коммит и собранные образы следующим золотым тегом golden-N
+	scripts/golden.sh tag
+
+golden-which: ## Какой золотой тег последний и из каких образов работает стенд
+	scripts/golden.sh which
 
 stage-down: tunnel-stop ## Закрыть публичный адрес (стенд продолжает работать на этой машине)
 
