@@ -13,7 +13,7 @@
 <body class="screen">
 <header>
   <div class="brand">Sabyr <small id="brand-sub">живое демо</small></div>
-  <div class="live-label"><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
+  <div class="live-label"><button type="button" id="lang-btn" title="Язык подписей (L)" style="font:inherit;font-size:.8em;margin-right:1.2vw;padding:.3vh .8vw;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;cursor:pointer">ҚАЗ</button><span class="dot" id="live"></span><span id="liveText">подключаемся…</span></div>
 </header>
 
 <section class="idle" id="idle">
@@ -127,6 +127,7 @@
 import {
   LEDGER_LABEL, LEVEL_LABEL, appBase, STATUS_LABEL, TRUSTED_LABEL, esc, joinUrl, joinUrlIsLocal, money, qrSvg, stageKey, subscribe,
 } from './stage.js';
+import { T, setStageLang, stageLang, translateStatic } from './kz.js';
 
 const $ = (id) => document.getElementById(id);
 const key = stageKey();
@@ -135,13 +136,27 @@ let state = null;
 let qrFor = '';
 let proofFor = '';
 
+// подпись состояния связи хранится ключом, чтобы её можно было перевести при смене языка
+let liveKey = 'подключаемся…';
+const setLive = (text) => { liveKey = text; $('liveText').textContent = T(text); };
+function applyLang(next) {
+  setStageLang(next);
+  $('lang-btn').textContent = stageLang() === 'kz' ? 'РУС' : 'ҚАЗ';
+  setLive(liveKey);
+  try { $('bank-frame').contentWindow?.postMessage({ type: 'sabyr-lang', lang: stageLang() }, location.origin); } catch { /* кабинет не открыт */ }
+  if (state) render();
+}
+$('lang-btn').onclick = () => applyLang(stageLang() === 'kz' ? 'ru' : 'kz');
+addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.ctrlKey && !e.metaKey && !e.altKey) $('lang-btn').click(); });
+applyLang(stageLang());
+
 if (!key) {
-  $('liveText').textContent = 'нет ключа ведущего — откройте экран с пульта';
+  setLive('нет ключа ведущего — откройте экран с пульта');
 } else {
   sub = subscribe(key, (st) => { state = st; render(); }, (live) => {
     $('live').classList.toggle('on', live);
-    $('liveText').textContent = live ? 'в эфире' : 'переподключаемся…';
-  }, (e) => { $('liveText').textContent = e.message; }, (m) => { if (m.type === 'mirror') onMirror(m); }, { mirror: true });
+    setLive(live ? 'в эфире' : 'переподключаемся…');
+  }, (e) => { setLive(e.message); }, (m) => { if (m.type === 'mirror') onMirror(m); }, { mirror: true });
   // зеркала ещё нет (телефон открыли раньше экрана, связь моргнула) — попросить кадр целиком
   setInterval(() => { if (state?.pinned && playerSession !== state.pinned.id) sub.send({ type: 'mirror-refresh' }); }, 4000);
 }
@@ -162,7 +177,7 @@ function stopMirror() {
 function showMirror(on) {
   $('mirror').classList.toggle('hidden', !on);
   $('live-view').classList.toggle('mirroring', on);
-  $('phone-title').textContent = on ? 'Телефон Гульнары — вживую' : 'Телефон Гульнары';
+  $('phone-title').textContent = T(on ? 'Телефон Гульнары — вживую' : 'Телефон Гульнары');
   if (state) render();
 }
 
@@ -224,7 +239,7 @@ function left(iso) {
 function hungUp(p) {
   if (!state.flags?.recent_call || !p.call_ended_at || p.on_call || p.device?.on_call) return '';
   const sec = Math.max(0, Math.round((Date.now() - new Date(p.call_ended_at)) / 1000));
-  return sec < 60 ? `${sec} с назад` : `${Math.round(sec / 60)} мин назад`;
+  return sec < 60 ? T`${sec} с назад` : T`${Math.round(sec / 60)} мин назад`;
 }
 // Момент для зала: телефон сам сообщил о начале звонка — крупная плашка на несколько секунд.
 let lastDevice = { id: null, call: false };
@@ -322,13 +337,13 @@ function chainFlash(p) {
     if (done && !pending) { chain = { key, start: 0, done: true, hide: null }; box.classList.add('hidden'); return; }
     chain = { key, start: Date.now(), done: false, hide: null };
     box.classList.remove('hidden', 'done');
-    $('cf-title').textContent = 'Счёт мошенника уходит в общий реестр банков';
+    $('cf-title').textContent = T('Счёт мошенника уходит в общий реестр банков');
   }
   if (done && !chain.done) {
     chain.done = true;
     box.classList.add('done');
-    $('cf-title').textContent = 'Записано в блок — счёт мошенника видят все банки';
-    $('cf-step').textContent = done.tx_id ? `транзакция ${done.tx_id.slice(0, 20)}… · в блоке только хэш счёта` : 'в блоке только хэш счёта';
+    $('cf-title').textContent = T('Записано в блок — счёт мошенника видят все банки');
+    $('cf-step').textContent = done.tx_id ? T`транзакция ${done.tx_id.slice(0, 20)}… · в блоке только хэш счёта` : T('в блоке только хэш счёта');
     chain.hide = setTimeout(() => box.classList.add('hidden'), 7000);
   }
   chainTick();
@@ -345,7 +360,7 @@ function chainTick() {
   $('cf-b').classList.toggle('on', chain.done);
   if (!chain.done) {
     const step = [...CHAIN_STEPS].reverse().find(([from]) => k >= from);
-    $('cf-step').textContent = `${step[1]} · ${Math.max(1, Math.round(elapsed / 1000))} с`;
+    $('cf-step').textContent = T`${T(step[1])} · ${Math.max(1, Math.round(elapsed / 1000))} с`;
   }
 }
 setInterval(chainTick, 120);
@@ -359,7 +374,7 @@ function showBank(on) {
     frame.setAttribute('src', `bank.html?${q}${location.hash}`);
   }
   frame.classList.toggle('hidden', !on);
-  $('brand-sub').textContent = on ? 'кабинет банка · антифрод' : 'живое демо';
+  $('brand-sub').textContent = T(on ? 'кабинет банка · антифрод' : 'живое демо');
 }
 
 function render() {
@@ -387,10 +402,10 @@ function render() {
   if (act) { renderAct2(p, act); return; }
 
   const devCall = !!p.device?.on_call;
-  $('call').textContent = devCall ? '📞 Звонок — телефон сообщил сам'
-    : p.on_call ? '📞 Идёт звонок' : hungUp(p) ? `Трубку положили · ${hungUp(p)}`
-      : state.scenario?.kind === 'fake_shop' ? 'Звонка нет · предоплата в интернет-магазин'
-        : p.device?.native ? 'Звонка нет · телефон следит сам' : 'Звонка нет';
+  $('call').textContent = devCall ? T('📞 Звонок — телефон сообщил сам')
+    : p.on_call ? T('📞 Идёт звонок') : hungUp(p) ? T`Трубку положили · ${hungUp(p)}`
+      : state.scenario?.kind === 'fake_shop' ? T('Звонка нет · предоплата в интернет-магазин')
+        : p.device?.native ? T('Звонка нет · телефон следит сам') : T('Звонка нет');
   $('call').classList.toggle('call', devCall || p.on_call);
   $('call').classList.toggle('device', devCall);
   flashDevice(p.id, devCall);
@@ -404,39 +419,39 @@ function render() {
   if (t) {
     $('amount').textContent = money(t.amount);
     $('to').textContent = `→ ${t.recipient.name}, ${t.recipient.bank}`;
-    $('status').textContent = STATUS_LABEL[t.status] || t.status;
+    $('status').textContent = T(STATUS_LABEL[t.status] || t.status);
     $('score').textContent = t.risk.score ?? '—';
     $('score').style.color = LEVEL_COLOR[t.risk.level] || '#fff';
-    $('level').textContent = `риск: ${LEVEL_LABEL[t.risk.level] || ''}`;
+    $('level').textContent = T`риск: ${T(LEVEL_LABEL[t.risk.level] || '')}`;
     $('bar').style.width = `${t.risk.score || 0}%`;
     $('bar').style.background = LEVEL_COLOR[t.risk.level] || '#fff';
-    $('scheme').textContent = t.risk.scheme ? `Похоже на схему: ${t.risk.scheme.title}` : '';
+    $('scheme').textContent = t.risk.scheme ? T`Похоже на схему: ${t.risk.scheme.title}` : '';
     $('rh-score').textContent = t.risk.score ?? '—';
     $('rh-score').style.color = LEVEL_COLOR[t.risk.level] || '#fff';
-    $('rh-level').textContent = `Риск ${(LEVEL_LABEL[t.risk.level] || '').toLowerCase()}`;
-    $('rh-meta').textContent = `${money(t.amount)}${t.risk.scheme ? ` · похоже на схему ${t.risk.scheme.title}` : ''}`;
+    $('rh-level').textContent = T`Риск ${T((LEVEL_LABEL[t.risk.level] || '').toLowerCase())}`;
+    $('rh-meta').textContent = `${money(t.amount)}${t.risk.scheme ? T` · похоже на схему ${t.risk.scheme.title}` : ''}`;
     $('reasons').innerHTML = t.risk.reasons.length
-      ? t.risk.reasons.map((r) => `<li>${esc(r.ru)}${r.rule ? '<span class="src">правило</span>' : ''}${r.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('')
-      : '<li class="muted" style="padding:0">Риск низкий — перевод проходит</li>';
+      ? t.risk.reasons.map((r) => `<li>${esc(r[stageLang()] || r.ru)}${r.rule ? `<span class="src">${T('правило')}</span>` : ''}${r.source === 'llm' ? `<span class="src">${T('ИИ')}</span>` : ''}</li>`).join('')
+      : `<li class="muted" style="padding:0">${T('Риск низкий — перевод проходит')}</li>`;
     const msgs = (t.assistant_messages || []).slice(-6);
     $('chat').innerHTML = msgs.map((m) => `<div class="bubble ${m.role === 'user' ? 'user' : 'assistant'}">${esc(m.text)}</div>`).join('')
-      || '<div class="muted">Помощник подключится на экране паузы</div>';
+      || `<div class="muted">${T('Помощник подключится на экране паузы')}</div>`;
     const tr = t.trusted_request;
-    $('trusted').textContent = tr ? TRUSTED_LABEL[tr.status] || tr.status : '—';
+    $('trusted').textContent = tr ? T(TRUSTED_LABEL[tr.status] || tr.status) : '—';
     $('trusted').style.color = tr?.status === 'declined' ? 'var(--high)' : tr?.status === 'approved' ? 'var(--low)' : '#fff';
-    $('trusted-hint').textContent = tr?.status === 'pending' ? 'Ему пришла просьба проверить перевод' : '';
+    $('trusted-hint').textContent = tr?.status === 'pending' ? T('Ему пришла просьба проверить перевод') : '';
   } else {
-    $('reasons').innerHTML = '<li class="muted" style="padding:0">Появятся, как только она начнёт перевод</li>';
+    $('reasons').innerHTML = `<li class="muted" style="padding:0">${T('Появятся, как только она начнёт перевод')}</li>`;
     $('chat').innerHTML = '';
     $('trusted').textContent = '—';
     $('trusted-hint').textContent = '';
   }
 
   const led = p.ledger;
-  $('records').innerHTML = led.records.map((r) => `<li><span>${esc(LEDGER_LABEL[r.response] || r.response)}</span>`
-    + `<span class="muted">${r.status === 'done' ? 'записано' : r.status === 'failed' ? 'ошибка' : 'пишем…'}</span>`
-    + `<code>${r.tx_id ? `tx ${esc(r.tx_id.slice(0, 16))}…` : `перевод ${esc(r.transfer_hash.slice(0, 16))}…`}</code></li>`).join('')
-    || '<li class="muted">Записей пока нет</li>';
+  $('records').innerHTML = led.records.map((r) => `<li><span>${esc(T(LEDGER_LABEL[r.response] || r.response))}</span>`
+    + `<span class="muted">${T(r.status === 'done' ? 'записано' : r.status === 'failed' ? 'ошибка' : 'пишем…')}</span>`
+    + `<code>${r.tx_id ? `tx ${esc(r.tx_id.slice(0, 16))}…` : T`перевод ${esc(r.transfer_hash.slice(0, 16))}`}…</code></li>`).join('')
+    || `<li class="muted">${T('Записей пока нет')}</li>`;
   // квитанция для зала: как только первая запись легла в блок
   const done = led.records.find((r) => r.status === 'done');
   $('proof').classList.toggle('hidden', !done);
@@ -448,38 +463,38 @@ function render() {
   // «видят все банки» — только когда отметка уже в блоке; до этого честно: записываем
   const inBlock = !(led.flags || []).length || led.flags.some((f) => f.status === 'done');
   $('flag').textContent = inBlock
-    ? `Счёт мошенника помечен — его видят все банки консорциума (хэш ${led.account_hash.slice(0, 12)}…)`
-    : `Помечаем счёт мошенника — записываем в общий реестр банков… (хэш ${led.account_hash.slice(0, 12)}…)`;
+    ? T`Счёт мошенника помечен — его видят все банки консорциума (хэш ${led.account_hash.slice(0, 12)}…)`
+    : T`Помечаем счёт мошенника — записываем в общий реестр банков… (хэш ${led.account_hash.slice(0, 12)}…)`;
   tick();
 }
 
 function renderAct2(p, act) {
   const first = act.sender.name.split(' ')[0];
-  $('act2-title').textContent = `${first}, клиент другого банка, переводит ${money(act.amount)} на тот же счёт`;
-  $('act2-by').textContent = act.flagged_by.join(', ') || 'Банк А';
+  $('act2-title').textContent = T`${first}, клиент другого банка, переводит ${money(act.amount)} на тот же счёт`;
+  $('act2-by').textContent = act.flagged_by.join(', ') || T('Банк А');
   $('act2-bank').textContent = act.sender.bank;
-  $('act2-bank2').textContent = act.sender.bank.replace(/^Банк /, 'Банка ');
-  $('act2-hash').textContent = `в блоке только хэш счёта ${p.ledger.account_hash.slice(0, 12)}…`;
+  $('act2-bank2').textContent = stageLang() === 'kz' ? act.sender.bank : act.sender.bank.replace(/^Банк /, 'Банка ');
+  $('act2-hash').textContent = T`в блоке только хэш счёта ${p.ledger.account_hash.slice(0, 12)}…`;
   $('act2-note').textContent = act.from_ledger
-    ? 'Мошенник сменил жертву и банк — но счёт уже известен всем банкам консорциума.'
-    : 'Отметка из реестра в оценку не попала — проверьте готовность стенда.';
+    ? T('Мошенник сменил жертву и банк — но счёт уже известен всем банкам консорциума.')
+    : T('Отметка из реестра в оценку не попала — проверьте готовность стенда.');
   $('act2-score').textContent = act.risk.score ?? '—';
   $('act2-score').style.color = LEVEL_COLOR[act.risk.level] || '#fff';
-  $('act2-level').textContent = `риск: ${LEVEL_LABEL[act.risk.level] || ''}`;
+  $('act2-level').textContent = T`риск: ${T(LEVEL_LABEL[act.risk.level] || '')}`;
   $('act2-bar').style.width = `${act.risk.score || 0}%`;
   $('act2-bar').style.background = LEVEL_COLOR[act.risk.level] || '#fff';
-  $('act2-reasons').innerHTML = act.risk.reasons.map((r) => `<li class="${r.code === 'LEDGER_FLAG' ? 'key' : ''}">${esc(r.ru)}`
-    + `${r.source === 'llm' ? '<span class="src">ИИ</span>' : ''}</li>`).join('');
+  $('act2-reasons').innerHTML = act.risk.reasons.map((r) => `<li class="${r.code === 'LEDGER_FLAG' ? 'key' : ''}">${esc(r[stageLang()] || r.ru)}`
+    + `${r.source === 'llm' ? `<span class="src">${T('ИИ')}</span>` : ''}</li>`).join('');
 }
 
 function tick() {
   const p = state?.pinned;
-  if (p && hungUp(p)) $('call').textContent = `Трубку положили · ${hungUp(p)}`;   // счётчик идёт между событиями
+  if (p && hungUp(p)) $('call').textContent = T`Трубку положили · ${hungUp(p)}`;   // счётчик идёт между событиями
   const t = p?.transfer;
   const final = t && ['confirmed', 'cancelled', 'declined'].includes(t.status);
-  $('cooldown').textContent = !t || !t.cooldown_until ? '—' : final ? 'остановлено' : left(t.cooldown_until);
+  $('cooldown').textContent = !t || !t.cooldown_until ? '—' : final ? T('остановлено') : left(t.cooldown_until);
   const tr = t?.trusted_request;
-  if (tr?.status === 'pending' && tr.expires_at) $('trusted-hint').textContent = `Ему пришла просьба проверить перевод · на ответ ${left(tr.expires_at)}`;
+  if (tr?.status === 'pending' && tr.expires_at) $('trusted-hint').textContent = T`Ему пришла просьба проверить перевод · на ответ ${left(tr.expires_at)}`;
 }
 setInterval(tick, 1000);
 </script>

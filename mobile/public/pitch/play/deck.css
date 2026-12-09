@@ -237,6 +237,7 @@ body.idle .ctl, body.idle #pos { opacity: 0; }
 #nav-prev { left: 14px; top: 50%; translate: 0 -50%; }
 #nav-next { right: 14px; top: 50%; translate: 0 -50%; }
 #cap-toggle { right: 14px; top: 14px; }
+#cap-lang { right: 176px; top: 14px; }
 #fs-toggle { right: 86px; top: 14px; }
 #back { left: 14px; top: 14px; text-decoration: none; }
 #pos { position: absolute; left: 14px; bottom: 14px; font-size: 13px; font-weight: 600; color: var(--faint); transition: opacity 0.3s ease; font-variant-numeric: tabular-nums; }
@@ -249,7 +250,7 @@ body.audience.portrait #rotate { display: block; position: fixed; left: 0; right
 
 /* ---------- фильм: старт, плеер, финал ---------- */
 #to-film { left: 86px; top: 14px; text-decoration: none; }
-body.film #nav-prev, body.film #nav-next, body.film #hint, body.film #pos, body.film #progress, body.film #cap-toggle,
+body.film #nav-prev, body.film #nav-next, body.film #hint, body.film #pos, body.film #progress, body.film #cap-toggle, body.film #cap-lang,
 body.film #fs-toggle, body.film #to-film { display: none; }
 body.manual #start, body.manual #end, body.manual #player, body.manual #novoice { display: none; }
 body.film #catch { cursor: pointer; }

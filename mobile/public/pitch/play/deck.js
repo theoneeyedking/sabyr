@@ -46,7 +46,16 @@
     const lines = $$('.notes p', sl).filter((p) => Number(p.dataset.s || 0) <= step);
     return lines.length ? lines[lines.length - 1] : null;
   };
-  const noteOf = (sl, step) => lineOf(sl, step)?.textContent.trim() ?? '';
+  // субтитры на казахском (captions-kz.js): голос остаётся русским, меняется только текст на экране
+  const KZ = window.SABYR_CAP_KZ || {};
+  let capLang = params.has('kz') ? 'kz' : 'ru';
+  const ruNoteOf = (sl, step) => lineOf(sl, step)?.textContent.trim() ?? '';
+  const noteOf = (sl, step) => {
+    const line = lineOf(sl, step);
+    if (!line) return '';
+    return (capLang === 'kz' && KZ[`${sl.id}-${Number(line.dataset.s || 0)}`]) || line.textContent.trim();
+  };
+  let ruWords = 0;   // сколько слов в русской реплике шага: подсветка идёт по голосу, а он русский
   const visibleAt = (el, step) => (el.dataset.only != null
     ? nums(el.dataset.only).includes(step)
     : step >= (el.dataset.in != null ? Number(el.dataset.in) : 0) && step < (el.dataset.out != null ? Number(el.dataset.out) : Infinity));
@@ -114,7 +123,9 @@
     $('#progress i').style.width = `${(done / total) * 100}%`;
     $('#pos').textContent = `${i + 1} / ${slides.length}`;
     const note = noteOf(slides[i], s);
+    ruWords = ruNoteOf(slides[i], s).split(' ').filter(Boolean).length;
     $('#cap').hidden = !captions || !note;
+    $('#cap').lang = capLang === 'kz' ? 'kk' : 'ru';
     // субтитры — по словам, чтобы фильм мог подсвечивать произносимое
     $('#cap p').replaceChildren(...note.split(' ').filter(Boolean).flatMap((word, n) => {
       const span = document.createElement('span');
@@ -211,6 +222,10 @@
     else root.webkitRequestFullscreen();
   }
   const toggleCaptions = () => { captions = !captions; apply(); };
+  const langLabel = () => $$('#pl-lang, #cap-lang').forEach((b) => { b.textContent = capLang === 'kz' ? 'РУС' : 'ҚАЗ'; });
+  document.addEventListener('DOMContentLoaded', langLabel);
+  langLabel();
+  const toggleCapLang = () => { capLang = capLang === 'kz' ? 'ru' : 'kz'; captions = true; langLabel(); apply(); };
   const clock = (sec) => `${sec < 0 ? '−' : ''}${Math.floor(Math.abs(sec) / 60)}:${String(Math.floor(Math.abs(sec) % 60)).padStart(2, '0')}`;
 
   // ---------- фильм ----------
@@ -244,7 +259,12 @@
   }
 
   /** Подсвечивает слова субтитров до n-го включительно. */
-  const litWords = (n) => $$('#cap .w').forEach((el, idx) => el.classList.toggle('on', idx <= n));
+  const litWords = (n) => {
+    const words = $$('#cap .w');
+    // казахский перевод другой длины: номер произносимого русского слова переводим в долю реплики
+    const upTo = capLang === 'kz' && ruWords ? Math.round(((n + 1) / ruWords) * words.length) - 1 : n;
+    words.forEach((el, idx) => el.classList.toggle('on', idx <= upTo));
+  };
   /** Подсветка по времени, пропорционально длине слов (когда точных отметок от голоса нет). */
   const weight = (word) => word.length + 1 + (/[,;:—–]$/.test(word) || word === '—' ? 3 : 0);
   /** Подсвечивает слова words (с номера first) равномерно по их длине за seconds секунд, начиная через delay. */
@@ -445,6 +465,7 @@
     });
     addEventListener('pagehide', () => music()?.pause(0.1));
     $('#pl-cap').addEventListener('click', toggleCaptions);
+    $('#pl-lang').addEventListener('click', toggleCapLang);
     $('#pl-fs').addEventListener('click', fullscreen);
     $('#end-replay').addEventListener('click', begin);
     const scrub = $('#pl-scrub');
@@ -463,6 +484,7 @@
       else if (k === 'Home') playStep(0);
       else if (k === 'f' || k === 'F' || k === 'а' || k === 'А') fullscreen();
       else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleCaptions();
+      else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleCapLang();
       else if (k === 'm' || k === 'M' || k === 'ь' || k === 'Ь') $('#pl-mute').click();
       wake();
     });
@@ -498,6 +520,7 @@
       else if (k === 'End') go(slides.length - 1, 0);
       else if (k === 'f' || k === 'F' || k === 'а' || k === 'А') fullscreen();
       else if (k === 't' || k === 'T' || k === 'е' || k === 'Е') toggleCaptions();
+      else if (k === 'l' || k === 'L' || k === 'д' || k === 'Д') toggleCapLang();
       else if (k === 'p' || k === 'P' || k === 'з' || k === 'З') {
         window.open(`${location.pathname}?presenter=1`, 'sabyr-presenter', 'width=980,height=760');
       }
@@ -506,6 +529,7 @@
     $('#nav-next').addEventListener('click', next);
     $('#nav-prev').addEventListener('click', prev);
     $('#cap-toggle').addEventListener('click', toggleCaptions);
+    $('#cap-lang').addEventListener('click', toggleCapLang);
     $('#fs-toggle').addEventListener('click', fullscreen);
     // касание: правая часть сцены — вперёд, левая треть — назад
     $('#catch').addEventListener('click', (e) => {
