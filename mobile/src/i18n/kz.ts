@@ -127,6 +127,8 @@ export const kz: Record<I18nKey, string> = {
   'chat.quickYes': 'Иә',
   'chat.quickNo': 'Жоқ',
   'chat.quickUnsure': 'Сенімді емеспін',
+  'chat.listen': 'Тыңдау',
+  'chat.listenStop': 'Тоқтату',
   'chat.you': 'Сіз',
 
   'final.confirmedTitle': 'Аударым орындалды',

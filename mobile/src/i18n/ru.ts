@@ -125,6 +125,8 @@ export const ru = {
   'chat.quickYes': 'Да',
   'chat.quickNo': 'Нет',
   'chat.quickUnsure': 'Не уверен(а)',
+  'chat.listen': 'Прослушать',
+  'chat.listenStop': 'Остановить',
   'chat.you': 'Вы',
 
   'final.confirmedTitle': 'Перевод выполнен',

@@ -11,7 +11,7 @@ from intervention.services import InterventionError
 
 from sabyr.api import lang_of
 
-from . import callcenter, next_steps, recipient_guard, report_scam, scenario
+from . import callcenter, next_steps, recipient_guard, report_scam, scenario, voice
 
 TAG = ["features"]
 
@@ -112,4 +112,30 @@ def scam_statement(request, token):
     response = HttpResponse(report_scam.statement_pdf(transfer, lang), content_type="application/pdf")
     response["Content-Disposition"] = 'inline; filename="sabyr-statement-draft.pdf"'
     response["Cache-Control"] = "no-store"
+    return response
+
+
+@extend_schema(summary="Ссылки на озвучку реплик помощника (флаг assistant_voice)", tags=TAG,
+               description="`available: false` — сервис синтеза речи не поднят, кнопки «Прослушать» нет. "
+                           "`items[].n` — номер реплики помощника по порядку, `url` — подписанная ссылка на звук (30 минут).",
+               responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+def voice_links(request, transfer_id):
+    require("assistant_voice")
+    return Response(voice.links(request.user, transfer_id))
+
+
+@extend_schema(summary="Озвученная реплика помощника (флаг assistant_voice)", tags=TAG, auth=[],
+               description="Звук по подписанной ссылке: синтезируется сервисом стенда при первом обращении, "
+                           "затем отдаётся из базы. Текст во внешние сервисы не уходит.",
+               responses={(200, "audio/mpeg"): OpenApiTypes.BINARY, 404: OpenApiTypes.OBJECT, 503: OpenApiTypes.OBJECT})
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def voice_clip(request, token):
+    require("assistant_voice")
+    saved = voice.clip(token)
+    response = HttpResponse(bytes(saved.audio), content_type=saved.mime)
+    response["Cache-Control"] = "private, max-age=1800"
+    response["Accept-Ranges"] = "none"
     return response

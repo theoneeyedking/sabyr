@@ -334,6 +334,36 @@ const FEATURES = {
       await desk.context().close();
     },
   },
+  // E6. Голос помощника: у реплики помощника кнопка «Прослушать», звук приходит со стенда и сам не включается
+  assistant_voice: {
+    title: 'E6 Голос помощника', flags: ['assistant_voice'],
+    async run({ page, code, shot, note }) {
+      let auto = 0;
+      page.on('response', (r) => { if (r.url().includes('/api/speech/')) auto += 1; });
+      await openTransfer(page, code);
+      await op('POST', `/api/stage/${code}/call`, { on_call: true });
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('signals-note'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      await page.click(tid('transfer-continue'));
+      await page.waitForSelector(tid('chat-assistant'), { timeout: 90000 });
+      await shot('before');
+      await page.waitForSelector(tid('chat-listen'), { timeout: 30000 });
+      await page.waitForTimeout(1500);
+      must(auto === 0, 'звук запросили без нажатия');
+      const [clip] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/api/speech/'), { timeout: 60000 }),
+        page.click(tid('chat-listen')),
+      ]);
+      const type = clip.headers()['content-type'] || '';
+      must(clip.status() === 200 && /audio\/mpeg/.test(type), `звук: ${clip.status()} ${type}`);
+      const size = Number(clip.headers()['content-length'] || 0);
+      must(size > 8000, `слишком короткая запись: ${size} байт`);
+      await page.locator(tid('chat-listen')).scrollIntoViewIfNeeded();
+      note(`mp3 ${Math.round(size / 1024)} КБ`);
+      await shot('after');
+    },
+  },
   // B5. «Прошло без вопросов»: счётчик кабинета банка считает настоящие переводы стенда
   no_questions_rate: {
     title: 'B5 «Прошло без вопросов»', flags: ['no_questions_rate'],

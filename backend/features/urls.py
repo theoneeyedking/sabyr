@@ -9,6 +9,8 @@ urlpatterns = [
     path("transfers/<uuid:transfer_id>/scammed", views.scam_report),
     path("scam-reports", views.scam_reports),
     path("statements/<str:token>", views.scam_statement),
+    path("transfers/<uuid:transfer_id>/speech", views.voice_links),
+    path("speech/<str:token>", views.voice_clip),
     path("recipient-guard", views.recipient_guard_view),
     path("recipient-guard/report", views.recipient_guard_report),
 ]

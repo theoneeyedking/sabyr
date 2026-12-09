@@ -40,6 +40,8 @@ TUNNEL = $(if $(shell grep -sE '^CLOUDFLARE_TUNNEL_TOKEN=.+' .env),tunnel-named,
 stage-up: .env ## Весь стенд живого демо одной командой: реестр, сервер, публичный адрес, QR, проверка готовности
 	$(MAKE) demo-start COMPOSE="$(PROD_COMPOSE)"
 	$(PROD_COMPOSE) --profile ledger up -d web
+	@# сервис речи поднимается, только если голоса уже скачаны: без него нет лишь кнопки «Прослушать»
+	@if [ -s "$$HOME/.cache/sabyr-piper/kk_KZ-issai-high.onnx" ]; then $(PROD_COMPOSE) --profile voice up -d tts; else echo "· сервис речи не поднят: голоса не скачаны (make voice-up)"; fi
 	$(MAKE) tunnel
 	python3 scripts/preflight.py
 
@@ -63,6 +65,10 @@ stage-down: tunnel-stop ## Закрыть публичный адрес (сте�
 tunnel: ## Публичный адрес для телефонов (Cloudflare Tunnel) и QR из него. Открывает стенд в интернет!
 	$(PROD_COMPOSE) --profile $(TUNNEL) up -d --force-recreate $(TUNNEL)
 	@python3 scripts/stage_public.py
+
+voice-up: ## Сервис речи для кнопки «Прослушать» (флаг assistant_voice); голоса — scripts/tts_voices.sh
+	scripts/tts_voices.sh
+	$(PROD_COMPOSE) --profile voice up -d --build tts
 
 tunnel-stop: ## Закрыть публичный адрес
 	$(PROD_COMPOSE) --profile tunnel --profile tunnel-named stop tunnel tunnel-named

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ApiError } from '../api/client';
 import type { AssistantResponse, ChatMessage } from '../api/types';
+import { assistantOrder, clipUrl } from '../lib/listen';
 import { useApp } from '../state/AppContext';
 import { colors, font, fonts, radius, space, noOutline } from '../theme';
 import { Icon } from './Icon';
@@ -23,7 +24,7 @@ export function AssistantChat({
   active: boolean;
   onUpdate: (res: AssistantResponse) => void;
 }) {
-  const { api, t, describeError } = useApp();
+  const { api, apiUrl, flags, t, describeError } = useApp();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [done, setDone] = useState(false);
   const [degraded, setDegraded] = useState(false);
@@ -61,6 +62,41 @@ export function AssistantChat({
     void start();
   }, [start]);
 
+  // «Прослушать» (флаг assistant_voice): ссылки на озвучку даёт сервер; нет сервиса речи — кнопок нет.
+  // Звук включается только по нажатию. Один элемент <audio> на все реплики: iPhone глушит второй.
+  const voiceOn = !!flags.assistant_voice && Platform.OS === 'web';
+  const assistantCount = messages.filter((m) => m.role === 'assistant').length;
+  const [clips, setClips] = useState<Record<number, string>>({});
+  const [playing, setPlaying] = useState<number | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    if (!voiceOn || assistantCount === 0) return undefined;
+    let alive = true;
+    api.voiceLinks(transferId)
+      .then((r) => { if (alive) setClips(r.available ? Object.fromEntries(r.items.map((x) => [x.n, x.url])) : {}); })
+      .catch(() => { if (alive) setClips({}); });
+    return () => {
+      alive = false;
+    };
+  }, [voiceOn, assistantCount, api, transferId]);
+  useEffect(() => () => { player.current?.pause(); }, []);
+
+  const listen = (n: number) => {
+    if (typeof Audio === 'undefined') return;
+    const audio = player.current ?? new Audio();
+    player.current = audio;
+    if (playing === n) {
+      audio.pause();
+      setPlaying(null);
+      return;
+    }
+    audio.onended = () => setPlaying(null);
+    audio.onerror = () => setPlaying(null);
+    audio.src = clipUrl(apiUrl, clips[n]);
+    setPlaying(n);
+    audio.play().catch(() => setPlaying(null));   // вызов прямо в обработчике нажатия — иначе Safari не даст звук
+  };
+
   const send = async (value: string) => {
     const clean = value.trim();
     if (!clean || busy || done || !active) return;
@@ -97,6 +133,17 @@ export function AssistantChat({
         >
           {m.role === 'user' ? <Text style={styles.author}>{t('chat.you')}</Text> : null}
           <Text style={[styles.msg, m.role === 'user' && styles.msgUser]}>{m.text}</Text>
+          {voiceOn && clips[assistantOrder(messages, i)] ? (
+            <PressableScale
+              onPress={() => listen(assistantOrder(messages, i))} testID="chat-listen" accessibilityRole="button"
+              style={styles.listen} scaleTo={0.97}
+            >
+              <Icon name={playing === assistantOrder(messages, i) ? 'pause' : 'sound'} size={20} color={colors.primary} stroke={2.2} />
+              <Text style={styles.listenText}>
+                {t(playing === assistantOrder(messages, i) ? 'chat.listenStop' : 'chat.listen')}
+              </Text>
+            </PressableScale>
+          ) : null}
         </View>
       ))}
 
@@ -160,6 +207,11 @@ const styles = StyleSheet.create({
   author: { fontFamily: fonts.medium, fontSize: font.caption, color: colors.onPrimarySoft, marginBottom: 2 },
   msg: { fontFamily: fonts.regular, fontSize: font.body, lineHeight: 27, color: colors.ink },
   msgUser: { color: colors.onPrimary },
+  listen: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', minHeight: 44, marginTop: 8,
+    paddingHorizontal: 16, borderRadius: radius.chip, backgroundColor: colors.primarySoft,
+  },
+  listenText: { fontFamily: fonts.semibold, fontSize: font.small + 1, color: colors.primary },
   typing: {
     alignSelf: 'flex-start', backgroundColor: colors.surfaceSoft, borderRadius: 22, borderTopLeftRadius: 8,
     borderWidth: 1, borderColor: colors.line, paddingHorizontal: space.md + 2, paddingVertical: 14,

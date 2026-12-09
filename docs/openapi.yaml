@@ -438,6 +438,42 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/speech/{token}:
+    get:
+      operationId: speech_retrieve
+      description: 'Звук по подписанной ссылке: синтезируется сервисом стенда при
+        первом обращении, затем отдаётся из базы. Текст во внешние сервисы не уходит.'
+      summary: Озвученная реплика помощника (флаг assistant_voice)
+      parameters:
+      - in: path
+        name: token
+        schema:
+          type: string
+        required: true
+      tags:
+      - features
+      responses:
+        '200':
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/stage/{code}:
     get:
       operationId: stage_retrieve
@@ -1065,6 +1101,39 @@ paths:
         живёт 15 минут). Наружу ничего не отправляется. Повторный вызов возвращает
         ту же запись.
       summary: '«Меня обманули»: сообщить о состоявшемся переводе (флаг report_scam)'
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - features
+      security:
+      - tokenAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/transfers/{transfer_id}/speech:
+    get:
+      operationId: transfers_speech_retrieve
+      description: '`available: false` — сервис синтеза речи не поднят, кнопки «Прослушать»
+        нет. `items[].n` — номер реплики помощника по порядку, `url` — подписанная
+        ссылка на звук (30 минут).'
+      summary: Ссылки на озвучку реплик помощника (флаг assistant_voice)
       parameters:
       - in: path
         name: transfer_id

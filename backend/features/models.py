@@ -42,3 +42,12 @@ class ScamReport(models.Model):
     """E4. «Меня обманули»: клиент сообщил, что состоявшийся перевод ушёл мошеннику."""
     transfer = models.OneToOneField("bank.Transfer", on_delete=models.CASCADE, related_name="scam_report")
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SpeechClip(models.Model):
+    """E6. Озвученная реплика помощника: синтезируется один раз, дальше отдаётся из базы."""
+    message = models.OneToOneField("assistant.AssistantMessage", on_delete=models.CASCADE, related_name="speech")
+    lang = models.CharField(max_length=2)
+    mime = models.CharField(max_length=32)
+    audio = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)

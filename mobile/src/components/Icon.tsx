@@ -6,7 +6,7 @@ import { colors } from '../theme';
 export type IconName =
   | 'arrowRight' | 'arrowUp' | 'arrowUpRight' | 'arrowDownLeft' | 'chevronRight' | 'chevronLeft'
   | 'clock' | 'shieldCheck' | 'users' | 'phone' | 'screen' | 'check' | 'link' | 'logout'
-  | 'info' | 'spark' | 'close' | 'pause' | 'lock';
+  | 'info' | 'spark' | 'close' | 'pause' | 'lock' | 'sound';
 
 /** Собственный набор линейных иконок: одна сетка 24×24 и одна толщина линии. */
 export function Icon({
@@ -73,6 +73,7 @@ export function Icon({
       {name === 'spark' && <Path d="m12 3 1.900 5.100L19 10l-5.100 1.900L12 17l-1.900-5.100L5 10l5.100-1.900L12 3Z" {...p} />}
       {name === 'close' && <Path d="M6 6l12 12M18 6 6 18" {...p} />}
       {name === 'pause' && <Path d="M9 6v12M15 6v12" {...p} strokeWidth={stroke + 1.2} />}
+      {name === 'sound' && <Path d="M4 10v4h3l5 4V6l-5 4H4ZM16 9.500a4 4 0 0 1 0 5M18.500 7a7.500 7.500 0 0 1 0 10" {...p} />}
       {name === 'lock' && (
         <>
           <Rect x="5" y="11" width="14" height="9" rx="2.500" {...p} />

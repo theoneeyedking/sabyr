@@ -127,6 +127,10 @@ export function createApi(cfg: ApiConfig) {
     stageRecipientLogin: (code: string, key: string) =>
       request<{ token: string; client: Client; session_id: number }>(
         cfg, 'GET', `/api/stage/${encodeURIComponent(code)}/recipient-login`, undefined, { 'X-Stage-Key': key }),
+    /** Ссылки на озвучку реплик помощника (флаг assistant_voice); `available: false` — сервиса речи нет. */
+    voiceLinks: (transferId: string) =>
+      request<{ available: boolean; items: { n: number; url: string }[] }>(
+        cfg, 'GET', `/api/transfers/${encodeURIComponent(transferId)}/speech`),
     /** «Меня обманули»: сообщить о состоявшемся переводе (флаг report_scam). Повтор возвращает ту же запись. */
     scamReport: (transferId: string) =>
       request<ScamReport>(cfg, 'POST', `/api/transfers/${encodeURIComponent(transferId)}/scammed`),
