@@ -106,8 +106,8 @@ LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "anthropic")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 LLM_MODEL = os.environ.get("LLM_MODEL", "")
 # Один запрос к LLM: таймаут × (повторы + 1) должен быть заметно меньше таймаута мобильного клиента (20 с)
-LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "6"))
-LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "1"))
+LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "5"))
+LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "0"))
 # Причины риска переформулирует LLM (с проверкой фактов); 0 — только шаблоны
 LLM_REASONS = env_bool("LLM_REASONS", True)
 # Сколько запросов к LLM можно сделать за сутки (0 — без ограничения). Сверх лимита — заготовленные тексты.

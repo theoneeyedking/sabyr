@@ -152,6 +152,8 @@ def test_time_budget_fits_mobile_timeout(settings):
     """Худший случай одного ответа LLM должен укладываться в таймаут мобильного клиента (20 с)."""
     worst = settings.LLM_TIMEOUT_SECONDS * (settings.LLM_MAX_RETRIES + 1) + 2   # + backoff SDK
     assert worst < 20
+    # помощник: модель не ответила за 5 секунд — клиент получает заготовленный текст, а не ждёт повтора
+    assert settings.LLM_TIMEOUT_SECONDS <= 5 and settings.LLM_MAX_RETRIES == 0
     assert reasons.REASONS_TIMEOUT_SECONDS + settings.LEDGER_TIMEOUT_SECONDS < 20
 
 
