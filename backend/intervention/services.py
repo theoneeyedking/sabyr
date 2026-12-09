@@ -312,13 +312,17 @@ def confirm_transfer(client: Client, transfer_id, decision: str, report_fraud: b
 
 @transaction.atomic
 def trusted_respond(trusted_client: Client, request_id: int, decision: str) -> TrustedRequest:
-    req = (TrustedRequest.objects.select_for_update().select_related("transfer__sender_account", "transfer__recipient_account")
-           .filter(id=request_id, trusted=trusted_client).first())
-    if req is None:
+    # Порядок блокировок везде один: сначала перевод, потом запрос доверенному лицу. Раньше здесь первым
+    # блокировался запрос (вместе с переводом через select_related), а опрос экрана паузы (refresh_transfer)
+    # брал перевод и затем запрос — изредка они ждали друг друга, и база обрывала один из запросов (500).
+    found = TrustedRequest.objects.filter(id=request_id, trusted=trusted_client).values("id", "transfer_id").first()
+    if found is None:
         raise InterventionError("request_not_found", "Запрос не найден", status=404)
+    transfer = Transfer.objects.select_for_update().get(id=found["transfer_id"])
+    req = (TrustedRequest.objects.select_for_update(of=("self",))
+           .select_related("transfer__sender_account", "transfer__recipient_account").get(id=found["id"]))
     if req.status != TrustedRequest.Status.PENDING:
         raise InterventionError("already_responded", "На этот запрос уже ответили")
-    transfer = Transfer.objects.select_for_update().get(id=req.transfer_id)
     if expire_trusted_request(transfer):
         req.refresh_from_db()   # время ответа вышло, перевод отменён: возвращаем запрос со статусом expired
         return req
