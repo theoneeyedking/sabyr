@@ -86,6 +86,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [stageError, setStageError] = useState<string | null>(null);
   const [stageTick, setStageTick] = useState(0);
   const [flags, setFlags] = useState<Record<string, boolean>>({});
+  const flagsSeq = useRef(0);
   const sessionStart = useRef(Date.now());
 
   const api = useMemo(() => createApi({ baseUrl: apiUrl, token, lang }), [apiUrl, token, lang]);
@@ -299,7 +300,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (m.type === 'signals') setDemo((d) => ({ ...d, onCall: !!m.on_call }));
       else if (m.type === 'changed') setStageTick((x) => x + 1);
       else if (m.type === 'ended') endStage();
-      else if (m.type === 'flags' && m.flags) setFlags(m.flags);
+      else if (m.type === 'flags' && m.flags) {
+        flagsSeq.current += 1;
+        setFlags(m.flags);
+      }
       else if (m.type === 'mirror') void (m.on ? mirror?.start() : mirror?.stop());
       else if (m.type === 'mirror-refresh') mirror?.snapshot();
       else if (m.type === 'state' && stageRole === 'trusted') onTrustedState(m.state?.pinned?.id ?? null);
@@ -357,13 +361,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [stageRole, stageCode, stageKey, stageSessionId, token, apiUrl, lang, endStage]);
 
   // Флаги новых функций: при входе, смене сервера и возврате в приложение; на сцене сервер присылает их сам.
-  // Любая ошибка (в том числе 404 на стенде без флагов) — всё выключено.
+  // 404 — стенд без флагов, всё выключено. Сбой сети флаги не трогает: иначе функция пропала бы посреди показа.
+  // flagsSeq — чтобы медленный ответ не затёр более свежие флаги из WebSocket.
   useEffect(() => {
     if (!ready) return;
     let alive = true;
-    const load = () => createApi({ baseUrl: apiUrl, token: null, lang: 'ru' }).flags()
-      .then((r) => { if (alive) setFlags(r.flags ?? {}); })
-      .catch(() => { if (alive) setFlags({}); });
+    const load = () => {
+      const seq = ++flagsSeq.current;
+      const fresh = () => alive && seq === flagsSeq.current;
+      return createApi({ baseUrl: apiUrl, token: null, lang: 'ru' }).flags()
+        .then((r) => { if (fresh()) setFlags(r.flags ?? {}); })
+        .catch((e) => { if (fresh() && e instanceof ApiError && e.status === 404) setFlags({}); });
+    };
     void load();
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void load(); });
     return () => {

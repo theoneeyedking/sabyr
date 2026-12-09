@@ -16,8 +16,7 @@ def test_flags(monkeypatch, settings):
              registry.Flag("t_bank", "Банковский", "только пульт"))
     monkeypatch.setattr(registry, "FLAGS", flags)
     monkeypatch.setattr(registry, "BY_KEY", {f.key: f for f in flags})
-    monkeypatch.setattr(services, "FLAGS", flags)
-    monkeypatch.setattr(services, "BY_KEY", {f.key: f for f in flags})
+    monkeypatch.setattr(services, "BY_KEY", registry.BY_KEY)
 
 
 def test_everything_is_off_by_default(test_flags):
@@ -57,3 +56,15 @@ def test_stage_state_carries_flags(test_flags):
     services.set_flag("t_bank", True)
     state = api.get("/api/stage/current", HTTP_X_STAGE_KEY=KEY).json()
     assert state["flags"] == {"t_client": False, "t_bank": True}
+
+
+def test_flag_registered_late_is_visible(monkeypatch, settings):
+    """Флаг, зарегистрированный после импорта сервисов, виден на пульте (список читается при вызове)."""
+    monkeypatch.setattr(registry, "FLAGS", ())
+    monkeypatch.setattr(registry, "BY_KEY", {})
+    monkeypatch.setattr(services, "BY_KEY", registry.BY_KEY)
+    assert services.values() == {}
+    registry.register(registry.Flag("t_late", "Поздний", "зарегистрирован позже"))
+    assert services.values() == {"t_late": False}
+    services.set_all(True)
+    assert services.enabled("t_late")

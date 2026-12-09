@@ -510,6 +510,8 @@ def broadcast_stage(stage_id: int) -> None:
 
 def broadcast_flags() -> None:
     """Флаг переключили на пульте: экраны сцены и пульты получают новое состояние, телефоны — свои флаги."""
+    if not settings.CHANNEL_LAYERS:
+        return
     client_flags = flag_service.client_values()
     for stage_id in Stage.objects.values_list("id", flat=True):
         broadcast_stage(stage_id)

@@ -50,12 +50,14 @@ function render(flags) {
     : '<section class="card"><span class="note">Флагов пока нет: стенд совпадает с golden-1.</span></section>';
 }
 
+let seq = 0;   // показываем ответ только на последний запрос: опрос не должен затирать свежее переключение
 async function call(body) {
-  $('err').textContent = '';
   if (!key) { $('err').textContent = 'Нет ключа ведущего — откройте страницу с пульта.'; return; }
+  const mine = ++seq;
   try {
-    render((await api(key, body ? 'POST' : 'GET', '/api/stage/flags', body)).flags);
-  } catch (e) { $('err').textContent = e.message; }
+    const { flags } = await api(key, body ? 'POST' : 'GET', '/api/stage/flags', body);
+    if (mine === seq) { $('err').textContent = ''; render(flags); }
+  } catch (e) { if (mine === seq) $('err').textContent = e.message; }
 }
 
 document.addEventListener('click', (e) => {

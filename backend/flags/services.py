@@ -5,7 +5,8 @@ from __future__ import annotations
 from intervention.services import InterventionError
 
 from .models import FeatureFlag
-from .registry import BY_KEY, FLAGS
+from . import registry
+from .registry import BY_KEY
 
 
 def enabled(key: str) -> bool:
@@ -15,20 +16,23 @@ def enabled(key: str) -> bool:
 
 
 def values() -> dict[str, bool]:
+    # список читается в момент вызова: флаги регистрируются при загрузке своих модулей
+    if not registry.FLAGS:
+        return {}   # флагов нет — в базу не ходим: состояние сцены не должно зависеть от этой таблицы
     on = set(FeatureFlag.objects.filter(enabled=True).values_list("key", flat=True))
-    return {f.key: f.key in on for f in FLAGS}
+    return {f.key: f.key in on for f in registry.FLAGS}
 
 
 def client_values() -> dict[str, bool]:
     """То, что видно приложению клиента без авторизации."""
     all_values = values()
-    return {f.key: all_values[f.key] for f in FLAGS if f.client}
+    return {f.key: all_values[f.key] for f in registry.FLAGS if f.client}
 
 
 def describe() -> list[dict]:
     all_values = values()
     return [{"key": f.key, "title": f.title, "about": f.about, "group": f.group, "client": f.client,
-             "enabled": all_values[f.key]} for f in FLAGS]
+             "enabled": all_values[f.key]} for f in registry.FLAGS]
 
 
 def set_flag(key: str, on: bool) -> None:
@@ -38,5 +42,5 @@ def set_flag(key: str, on: bool) -> None:
 
 
 def set_all(on: bool) -> None:
-    for f in FLAGS:
+    for f in registry.FLAGS:
         FeatureFlag.objects.update_or_create(key=f.key, defaults={"enabled": on})
