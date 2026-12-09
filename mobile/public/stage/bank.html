@@ -371,10 +371,10 @@ const TABS = [['feed', 'Лента', () => true], ['graph', 'Граф связе
 let tab = new URLSearchParams(location.search).get('tab') || 'feed';
 function renderTabs() {
   const open = TABS.filter(([, , has]) => has());
-  if (!open.some(([id]) => id === tab)) tab = 'feed';
+  const now = open.some(([id]) => id === tab) ? tab : 'feed';   // сама `tab` остаётся: данные придут — вкладка откроется
   $('tabs').classList.toggle('hidden', open.length < 2);
-  $('tabs').innerHTML = open.map(([id, title]) => `<button type="button" data-tab="${id}" class="${id === tab ? 'on' : ''}">${title}</button>`).join('');
-  for (const [id] of TABS) $(`pane-${id}`).classList.toggle('hidden', id !== tab);
+  $('tabs').innerHTML = open.map(([id, title]) => `<button type="button" data-tab="${id}" class="${id === now ? 'on' : ''}">${title}</button>`).join('');
+  for (const [id] of TABS) $(`pane-${id}`).classList.toggle('hidden', id !== now);
 }
 $('tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderTabs(); } };
 

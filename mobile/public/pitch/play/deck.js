@@ -552,6 +552,7 @@
         if (idx >= 0) { if (line.includes(i)) ret = { i, s }; go(idx, stepsOf(slides[idx]), true); }
       }
       if (data.cmd === 'back') back();
+      if (data.cmd === 'pause') window.SabyrScene?.pause(!!data.on); // слайды скрыты — трёхмерную сцену не рисуем
       if (data.cmd === 'goto') {                                    // экран режиссёра ставит нужный слайд и шаг
         const idx = slides.findIndex((sl) => sl.id === data.id);
         if (idx >= 0) go(idx, data.step === 'last' ? stepsOf(slides[idx]) : Number(data.step) || 0);

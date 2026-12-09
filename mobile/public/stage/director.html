@@ -47,6 +47,7 @@
   #log { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--sub); max-height: 150px; overflow: auto; }
   #log li.err { color: var(--bad); }
   kbd { padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); background: #111821; font: inherit; font-size: 13px; }
+  button.main kbd { background: rgba(11, 26, 23, .14); border-color: rgba(11, 26, 23, .35); color: #0B1A17; }
   #gate { display: none; padding: 30px; text-align: center; font-size: 18px; } #gate.on { display: block; }
   body.backup .clock.scene { outline: 3px solid var(--bad); }
   #rec { display: none; color: var(--bad); font-weight: 700; } body.backup #rec { display: inline; }
@@ -172,6 +173,10 @@ async function act(title, fn) {
 // expect — событие, которого сцена ждёт от стенда; within — через сколько секунд без него подсказать запасной кадр.
 const p = () => state?.pinned;
 const t = () => p()?.transfer;
+// перевод, остановленный на глазах у зала: его досье показывает сцена 8 (после теневого прогона сцены 9
+// «последним» у сессии становится уже другой перевод)
+let stopped = null;
+function remember() { if (!p()) stopped = null; else if (t() && t().risk.level !== 'low' && t().status !== 'completed') stopped = t().transfer_id; }
 const SCENES = {
   1: { cues: [{ at: 0, deck: ['s-story', 'last'] }, { at: 26, deck: ['s-scale', 'last'] }] },
   2: { cues: [{ at: 0, deck: ['s-exists', 'last'] }] },
@@ -198,8 +203,8 @@ const SCENES = {
   },
   7: { cues: [{ at: 0, layer: 'frame', frame: '/stage/bank.html?embed=1&tab=feed' }, { at: 10, layer: 'frame', frame: '/stage/bank.html?embed=1&tab=graph' }] },
   8: {
-    cues: [{ at: 0, layer: 'frame', frame: () => (t() ? `/stage/dossier.html?embed=1&t=${t().id}` : null) }],
-    expect: () => !!t(), within: 2, waitText: 'Перевода для досье нет',
+    cues: [{ at: 0, layer: 'frame', frame: () => (stopped ? `/stage/dossier.html?embed=1&t=${stopped}` : null) }],
+    expect: () => !!stopped, within: 2, waitText: 'Перевода для досье нет',
   },
   9: {
     cues: [{ at: 0, layer: 'frame', frame: '/stage/bank.html?embed=1&tab=shadow' }],
@@ -437,7 +442,7 @@ if (!key) {
   $('live').className = 'pill bad';
 } else {
   speech = await (await fetch('show-speech.json', { cache: 'no-store' })).json();
-  subscribe(key, (st) => { state = st; renderState(); }, (liveNow) => {
+  subscribe(key, (st) => { state = st; remember(); renderState(); }, (liveNow) => {
     $('live').textContent = liveNow ? 'стенд на связи' : 'стенд: переподключаемся…';
     $('live').className = `pill ${liveNow ? 'ok' : 'bad'}`;
   }, (e) => log(e.message, true));

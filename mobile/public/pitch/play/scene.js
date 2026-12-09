@@ -689,7 +689,16 @@ function start() {
   let t = 0;
   let skip = false;
   let shadowTick = -1;
+  // пауза: слайды скрыты (окно режиссёра показывает экран сцены) — сцену не рисуем, иначе она отнимает
+  // видеокарту у зеркала телефона; без видеокарты (программная отрисовка) это подвешивает весь браузер
+  let paused = false;
+  let running = true;
+  function pause(on) {
+    paused = !!on;
+    if (!paused && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+  }
   function frame(now) {
+    if (paused) { running = false; return; }
     if (LITE) { // через кадр: 30 в секунду телефону хватает, а батарея и нагрев — вдвое меньше
       skip = !skip;
       if (skip && now - last < 30) { requestAnimationFrame(frame); return; }
@@ -837,7 +846,7 @@ function start() {
 
   // info — для проверки нагрузки: сколько пикселей, вызовов отрисовки и треугольников в кадре
   const info = () => ({ lite: LITE, pixels: Math.round(view.w * view.h * renderer.getPixelRatio() ** 2), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, shadow: moon.shadow.mapSize.x });
-  window.SabyrScene = { setBeat, resize, info };
+  window.SabyrScene = { setBeat, resize, info, pause };
   const now = window.SabyrDeck?.current?.();
   if (now) setBeat(now.id, now.step, true);
   requestAnimationFrame(frame);

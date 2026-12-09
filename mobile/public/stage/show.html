@@ -7,9 +7,11 @@
 <meta name="robots" content="noindex">
 <style>
   html, body { margin: 0; height: 100%; background: #070D16; overflow: hidden; font-family: system-ui, sans-serif; color: #F4F6F8; }
-  .layer { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #070D16; visibility: hidden; }
-  .layer.on { visibility: visible; }
-  #phone-wrap { display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #14263B, #070D16 70%); }
+  /* невидимые слои не рисуются вовсе (display: none): иначе слайды и экран сцены крутят анимации в фоне и тормозят зеркало */
+  .layer { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #070D16; display: none; }
+  .layer.on { display: block; }
+  #phone-wrap.on { display: grid; }
+  #phone-wrap { place-items: center; background: radial-gradient(circle at 50% 40%, #14263B, #070D16 70%); }
   #phone-box { height: 92vh; aspect-ratio: 390 / 800; border-radius: 4.2vh; padding: 1.1vh; background: #0B0F15;
                box-shadow: 0 2vh 8vh rgba(0, 0, 0, .6), 0 0 0 .3vh #2A3644; }
   #phone { width: 100%; height: 100%; border: 0; border-radius: 3.2vh; background: #fff; }
@@ -62,6 +64,8 @@ function apply(st) {
   const layer = st.video ? 'video' : st.layer;
   for (const [name, id] of Object.entries(LAYERS)) $(id).classList.toggle('on', name === layer);
   $('badge').classList.toggle('on', !!st.video);
+  // слайды не на экране — их трёхмерную сцену ставим на паузу (повторяем: слайды могли догрузиться позже)
+  deckChannel.postMessage({ type: 'cmd', cmd: 'pause', on: layer !== 'deck' });
 
   if (st.deck && (shown.deck?.id !== st.deck.id || shown.deck?.step !== st.deck.step)) {
     deckChannel.postMessage({ type: 'cmd', cmd: 'goto', id: st.deck.id, step: st.deck.step });
@@ -94,7 +98,14 @@ channel.addEventListener('message', ({ data }) => {
 });
 channel.postMessage({ type: 'projector-hello' });
 $('deck').addEventListener('load', () => { shown.deck = null; channel.postMessage({ type: 'projector-hello' }); });
-// одно нажатие по окну проектора разрешает браузеру звук во вложенных страницах; F — во весь экран
+// Одно нажатие по окну проектора разрешает браузеру звук. Щелчок попадает в тот слой, который сейчас виден
+// (обычно слайды), а звуки играет экран сцены — передаём ему этот жест, чтобы подсказка «включить звук» ушла.
+function passGesture() { try { $('stage').contentDocument.dispatchEvent(new Event('pointerdown')); } catch { /* ещё грузится */ } }
+for (const id of ['deck', 'frame', 'phone']) {
+  $(id).addEventListener('load', () => { try { $(id).contentWindow.addEventListener('pointerdown', passGesture); } catch { /* чужой адрес */ } });
+}
+addEventListener('pointerdown', passGesture);
+// F — во весь экран
 addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined);
 });
