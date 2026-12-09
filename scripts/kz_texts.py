@@ -23,8 +23,12 @@ NOTES = """\
 текст и казахский. Файл собирается из кода командой `python3 scripts/kz_texts.py`; править нужно код
 (пути указаны в заголовках разделов), а не этот файл.
 
-**Озвучка демо (`/pitch/play/`) — только на русском**, казахской дорожки нет. Экран сцены, пульт и кабинет
-банка тоже на русском; язык переключается только в приложении клиента (и у помощника вместе с ним).
+**Озвучка демо (`/pitch/play/`) — только на русском**, казахской дорожки нет; с 10.12 у питча есть казахские
+субтитры (кнопка «ҚАЗ»), а у экрана сцены — казахские подписи (клавиша L). Пульт и кабинет банка — на русском.
+Голос помощника («Прослушать») на казахском читает синтезатор Piper — произношение тоже стоит послушать носителю.
+
+**Новое с 10.12 — в конце файла, ещё не вычитано никем:** экран сцены, субтитры питча, раздатка для жюри и тексты
+новых функций (что вам скажут дальше, Sabyr для получателя, «Меня обманули», сейф, SDK).
 
 Тексты писал не носитель языка. Вычитка 09.12.2026 сделана по грамматике и единству терминов;
 окончательное слово — за носителем.
@@ -94,6 +98,70 @@ def table(rows, head=("Ключ", "Русский", "Казахский")) -> st
     return "\n".join(lines) + "\n"
 
 
+def js_pairs(path: Path) -> list[tuple[str, str]]:
+    """Пары 'ключ': 'значение' из словаря в JS-файле (одинарные кавычки, по строке на пару или несколько в строке)."""
+    text = path.read_text(encoding="utf-8")
+    return [(a.replace("\\'", "'"), b.replace("\\'", "'"))
+            for a, b in re.findall(r"'((?:[^'\\]|\\.)*)':\s*'((?:[^'\\]|\\.)*)'", text)]
+
+
+def py_kz_strings(path: Path) -> list[tuple[str, str]]:
+    """Соседние строки "ru": … / "kz": … из модуля Python (без импорта: модули функций тянут Django)."""
+    text = path.read_text(encoding="utf-8")
+    ru = re.findall(r'"ru":\s*f?"((?:[^"\\]|\\.)*)"', text)
+    kz = re.findall(r'"kz":\s*f?"((?:[^"\\]|\\.)*)"', text)
+    return list(zip(ru, kz)) if len(ru) == len(kz) else [("—", k) for k in kz]
+
+
+def extra_sections() -> list[str]:
+    out = []
+    stage = js_pairs(ROOT / "mobile/public/stage/kz.js")
+    out.append(f"## Экран сцены — `mobile/public/stage/kz.js` ({len(stage)} строк)\n")
+    out.append("Подписи проектора; `{}` — место числа или названия.\n")
+    out.append(table([(f"{n}", a, b) for n, (a, b) in enumerate(stage, 1)], ("№", "Русский", "Казахский")))
+
+    html = (ROOT / "mobile/public/pitch/play/index.html").read_text(encoding="utf-8")
+    ru_lines = {}
+    for m in re.finditer(r'<section class="slide[^"]*" id="([^"]+)"(.*?)</section>', html, re.S):
+        for q in re.finditer(r'<p data-s="(\d+)"[^>]*>(.*?)</p>', m.group(2), re.S):
+            ru_lines[f"{m.group(1)}-{q.group(1)}"] = re.sub(r"<[^>]+>", "", q.group(2)).strip()
+    caps = dict(js_pairs(ROOT / "mobile/public/pitch/play/captions-kz.js"))
+    out.append(f"## Субтитры питча — `mobile/public/pitch/play/captions-kz.js` ({len(caps)} реплик)\n")
+    out.append("Голос диктора русский, на экране — этот текст.\n")
+    out.append(table([(f"`{k}`", ru_lines.get(k, "—"), v) for k, v in caps.items()], ("Слайд-шаг", "Русский", "Казахский")))
+    missing = [k for k in ru_lines if k not in caps]
+    if missing:
+        out.append("Без перевода: " + ", ".join(f"`{k}`" for k in missing) + "\n")
+
+    import ast
+    src = (ROOT / "scripts/handout.py").read_text(encoding="utf-8")
+    start = src.index("TEXT = {") + len("TEXT = ")
+    end = src.index("\n}\n", start) + 2
+    text = ast.literal_eval(src[start:end])
+    rows = []
+    for key, ru_v in text["ru"].items():
+        kz_v = text["kz"][key]
+        if isinstance(ru_v, str):
+            rows.append((f"`{key}`", ru_v, kz_v))
+        else:
+            for n, (a, b) in enumerate(zip(ru_v, kz_v), 1):
+                rows.append((f"`{key}` {n}", " — ".join(a) if isinstance(a, tuple) else a,
+                             " — ".join(b) if isinstance(b, tuple) else b))
+    out.append("## Раздатка для жюри — `scripts/handout.py`\n")
+    out.append(table(rows))
+
+    out.append("## Тексты новых функций (за флагами)\n")
+    for rel, title in (("backend/features/next_steps.py", "«Что вам скажут дальше»"),
+                       ("backend/features/recipient_guard.py", "Sabyr для получателя"),
+                       ("backend/features/safe.py", "«Сейф»: причина паузы"),
+                       ("backend/features/callcenter.py", "Ответ колл-центра")):
+        pairs = py_kz_strings(ROOT / rel)
+        if pairs:
+            out.append(f"### {title} — `{rel}`\n")
+            out.append(table([(str(n), a, b) for n, (a, b) in enumerate(pairs, 1)], ("№", "Русский", "Казахский")))
+    return out
+
+
 def main() -> None:
     from sabyr_ml import assistant_prompt as ap
     from sabyr_ml.reasons import REASONS
@@ -147,6 +215,8 @@ def main() -> None:
     rows.append(("Пауза", ap._PAUSE["ru"].strip(), ap._PAUSE["kz"].strip()))
     rows.append(("Начало разговора", ap.START_MARKER["ru"], ap.START_MARKER["kz"]))
     out.append(table(rows, ("Часть", "Русский", "Казахский")))
+
+    out += extra_sections()
 
     target = ROOT / "docs/kz-texts.md"
     target.write_text("\n".join(out), encoding="utf-8")
