@@ -90,6 +90,8 @@ async function main() {
     await director.waitForSelector('#main:not([hidden])', { timeout: 15000 });
     await director.click('#prepare');
     await director.waitForFunction(() => [...document.querySelectorAll('#log li')].some((li) => /демо сброшено/.test(li.textContent)), null, { timeout: 60000 });
+    // список флагов перерисовывается после отдельного запроса — ждём его, а не читаем сразу после сброса
+    await director.waitForFunction(() => { const li = [...document.querySelectorAll('#flags li')]; return li.length && li.every((x) => x.classList.contains('on') || /по желанию/.test(x.textContent)); }, null, { timeout: 10000 }).catch(() => {});
     const flagsOff = await director.$$eval('#flags li', (els) => els.filter((li) => !li.classList.contains('on') && !/по желанию/.test(li.textContent)).map((li) => li.textContent));
     if (flagsOff.length) defect(0, `после подготовки выключены флаги: ${flagsOff.join(', ')}`);
 
