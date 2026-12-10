@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout stage-chaos rehearsal-log show-day morning-pdf
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout stage-chaos rehearsal-log show-day morning-pdf others-stop others-start
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -51,10 +51,18 @@ stage-up-golden: .env ## Стенд строго из последнего зо�
 
 show-day: .env ## Утро показа одной командой: чистый лист, золотая версия, сторож туннеля, последняя проверка
 	@# порядок важен: сброс поднимает backend из текущих образов, золотая версия после него подставляет проверенные
+	@# первым делом освобождаем память: чужие контейнеры останавливаются (не удаляются), вернуть — make others-start
+	scripts/others.sh stop
 	$(MAKE) demo-reset COMPOSE="$(PROD_COMPOSE)"
 	$(MAKE) stage-up-golden
 	$(MAKE) tunnel-watch
 	$(MAKE) final-check
+
+others-stop: ## Показать и остановить все контейнеры Docker, кроме стенда Sabyr (данные не удаляются)
+	scripts/others.sh stop
+
+others-start: ## Поднять обратно контейнеры, остановленные командой others-stop или show-day
+	scripts/others.sh start
 
 morning-pdf: ## Утренняя карточка для печати: docs/MORNING.md → docs/MORNING.pdf (в Docker)
 	scripts/morning_pdf.sh
