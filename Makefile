@@ -2,7 +2,7 @@
 COMPOSE ?= docker compose
 PY ?= .venv/bin/python
 
-.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout stage-chaos rehearsal-log
+.PHONY: demo demo-reset demo-check up down seed ledger-up ledger-down test test-ml test-backend test-chaincode train openapi logs demo-start ledger-start refresh-graph preflight stage-load stage-up stage-down tunnel tunnel-stop apk stage-up-golden golden-tag golden-which stage-runs stage-crowd sdk test-sdk tunnel-watch tunnel-watch-stop final-check voice-up stage-lan stage-clean handout stage-chaos rehearsal-log show-day morning-pdf
 
 demo: .env ledger-up ## Всё для демо одной командой
 	$(COMPOSE) --profile ledger up -d --build
@@ -48,6 +48,16 @@ stage-up: .env ## Весь стенд живого демо одной кома�
 
 stage-up-golden: .env ## Стенд строго из последнего золотого тега (проверенная версия для сцены), main не важен
 	scripts/golden.sh up
+
+show-day: .env ## Утро показа одной командой: чистый лист, золотая версия, сторож туннеля, последняя проверка
+	@# порядок важен: сброс поднимает backend из текущих образов, золотая версия после него подставляет проверенные
+	$(MAKE) demo-reset COMPOSE="$(PROD_COMPOSE)"
+	$(MAKE) stage-up-golden
+	$(MAKE) tunnel-watch
+	$(MAKE) final-check
+
+morning-pdf: ## Утренняя карточка для печати: docs/MORNING.md → docs/MORNING.pdf (в Docker)
+	scripts/morning_pdf.sh
 
 golden-tag: ## Пометить текущий коммит и собранные образы следующим золотым тегом golden-N
 	scripts/golden.sh tag
