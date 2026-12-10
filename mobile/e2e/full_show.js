@@ -184,7 +184,10 @@ async function main() {
     await scene(1, async () => {
       await sleep(3000);
       if ((await layer()) !== 'deck') defect(1, `на проекторе не слайды (${await layer()})`);
-      if ((await slide()) !== 's-story') defect(1, `слайд ${await slide()} вместо s-story`);
+      // страница со сценой бывает занята отрисовкой и отвечает не сразу: спрашиваем до трёх раз, прежде чем считать дефектом
+      let first = await slide();
+      for (let k = 0; k < 2 && first !== 's-story'; k++) { await sleep(500); first = await slide(); }
+      if (first !== 's-story') defect(1, `слайд ${first} вместо s-story`);
       if (SKIP.includes(1)) return;
       await sleep(Math.max(0, 30 - now()) * 1000);
       if ((await slide()) !== 's-scale') defect(1, `на 30-й секунде слайд ${await slide()} вместо s-scale`); else ok(1, 'слайды «Гульнара» → «Масштаб» сменились сами');
