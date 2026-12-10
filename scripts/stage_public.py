@@ -43,11 +43,26 @@ def api(base: str, key: str, path: str, body: dict | None = None):
         return json.loads(r.read().decode())
 
 
+def tunnel_started_at() -> str:
+    """Время последнего запуска контейнера tunnel (для отбора строк журнала); пусто, если контейнера нет."""
+    cid = subprocess.run(COMPOSE + ["--profile", "tunnel", "ps", "-q", "tunnel"], capture_output=True, text=True,
+                         cwd=ROOT).stdout.strip().splitlines()
+    if not cid:
+        return ""
+    return subprocess.run(["docker", "inspect", "-f", "{{.State.StartedAt}}", cid[0]], capture_output=True,
+                          text=True).stdout.strip()
+
+
 def quick_tunnel_url(wait: int = 60) -> str:
-    """Адрес из журнала контейнера tunnel: берём последний — после перезапуска адрес новый."""
+    """Адрес из журнала контейнера tunnel — только из строк после его последнего запуска.
+
+    Остановленный и снова запущенный контейнер (перезагрузка ноутбука) получает новый адрес, а в журнале
+    остаётся прежний: без отбора по времени в QR попадал устаревший адрес (ошибка 530), пока не напечатан новый.
+    """
     for _ in range(wait):
-        logs = subprocess.run(COMPOSE + ["--profile", "tunnel", "logs", "--no-log-prefix", "tunnel"],
-                              capture_output=True, text=True, cwd=ROOT)
+        since = tunnel_started_at()
+        cmd = COMPOSE + ["--profile", "tunnel", "logs", "--no-log-prefix"] + (["--since", since] if since else []) + ["tunnel"]
+        logs = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
         found = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", logs.stdout + logs.stderr)
         if found:
             return found[-1]
