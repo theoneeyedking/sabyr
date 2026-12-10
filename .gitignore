@@ -23,3 +23,6 @@ mobile/e2e/field-shots/
 mobile/e2e/chaos-shots/
 mobile/e2e/feature-shots/
 mobile/e2e/show-out/
+
+# раздатка с контактами команды — только для печати, в публичный репозиторий не идёт
+docs/handout/print/
