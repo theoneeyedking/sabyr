@@ -26,3 +26,9 @@ mobile/e2e/show-out/
 
 # раздатка с контактами команды — только для печати, в публичный репозиторий не идёт
 docs/handout/print/
+
+# рабочие планы, журнал репетиций и памятка «чего не говорить» — только для команды
+docs/final-plan.md
+docs/finish-plan.md
+docs/rehearsal-log.md
+docs/dont-say.md
