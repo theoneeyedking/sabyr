@@ -92,7 +92,7 @@ h2 { margin: 0; font-size: 80px; line-height: 1.02; font-weight: 800; letter-spa
 .row { display: flex; gap: 40px; }
 .center { align-items: center; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 36px; padding: 40px 44px; }
-.src { position: absolute; left: 132px; bottom: 132px; font-size: 21px; color: var(--faint); }
+.src { position: absolute; left: 132px; right: 132px; bottom: 132px; font-size: 21px; color: var(--faint); }
 
 /* ---------- 0. титул ---------- */
 #s-title { justify-content: center; }

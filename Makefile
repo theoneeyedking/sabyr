@@ -73,7 +73,7 @@ stage-crowd: ## 15 телефонов одновременно через пуб
 
 stage-down: tunnel-stop ## Закрыть публичный адрес (стенд продолжает работать на этой машине)
 
-tunnel: ## Публичный адрес для телефонов (Cloudflare Tunnel) и QR из него. Открывает стенд в интернет!
+tunnel: tunnel-watch-stop ## Публичный адрес для телефонов (Cloudflare Tunnel) и QR из него. Открывает стенд в интернет!
 	$(PROD_COMPOSE) --profile $(TUNNEL) up -d --no-deps --force-recreate $(TUNNEL)
 	@python3 scripts/stage_public.py
 
