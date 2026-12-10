@@ -475,3 +475,18 @@ body.tall .exists.four { grid-template-columns: 1fr 1fr; }
 /* слайд внутри экрана режиссёра (?bare): только содержимое */
 body.bare .ctl, body.bare #hint, body.bare #pos, body.bare #progress, body.bare #cap { display: none !important; }
 #s-live .lead { margin-top: 48px; font-size: 44px; line-height: 1.3; max-width: 1300px; color: var(--sub); }
+#s-live .live { display: flex; align-items: center; gap: 72px; margin-top: 36px; }
+#s-live .live .lead { margin-top: 0; flex: 1; }
+#live-join { flex: none; width: 520px; }
+#live-join .live-qr, #live-join .live-rec, #live-video { display: none; }
+#live-join[data-mode="qr"] .live-qr { display: block; text-align: center; }
+#live-qr { width: 520px; height: 520px; border-radius: 28px; overflow: hidden; background: #fff; }
+#live-qr svg { width: 100%; height: 100%; display: block; }
+#live-url { display: block; margin-top: 14px; font-size: 24px; color: var(--sub); word-break: break-all; }
+#live-join[data-mode="video"] .live-rec { display: block; }
+.live-btn { display: inline-block; padding: 26px 40px; border-radius: 22px; background: var(--em); color: #06121d;
+  font-size: 36px; font-weight: 700; cursor: pointer; }
+.live-rec small { display: block; margin-top: 20px; font-size: 24px; line-height: 1.35; color: var(--sub); }
+#live-join[data-mode="playing"] { width: 960px; }
+#live-join[data-mode="playing"] #live-video { display: block; width: 100%; max-height: 640px; border-radius: 28px; background: #000; }
+body.tall #s-live .live { flex-direction: column; align-items: flex-start; gap: 40px; }

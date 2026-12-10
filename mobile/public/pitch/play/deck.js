@@ -70,18 +70,78 @@
   let captions = filmMode || params.has('cap');
 
   const money = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  // Число «досчитывается» один раз за всё время жизни страницы и останавливается на итоге. Раньше счёт был
+  // привязан к шагу слайда: каждый новый шаг запускал все числа слайда с нуля, и они не успевали остановиться.
   function count(el) {
     const target = Number(el.dataset.count);
-    const key = `${i}.${s}`;
-    if (el._key === key) return;
-    el._key = key;
+    if (el._done) { el.textContent = money(target); return; }   // вернулись на слайд — сразу итог
+    if (el._run) return;                                        // уже считает
+    el._run = true;
     const from = performance.now();
-    const tick = (now) => {
-      const k = Math.min(1, (now - from) / 1100);
+    const finish = () => { el._done = true; el.textContent = money(target); };
+    const tick = () => {
+      if (el._done) return;
+      const k = (performance.now() - from) / 1000;
+      if (k >= 1) { finish(); return; }
       el.textContent = money(target * (1 - Math.pow(1 - k, 3)));
-      if (k < 1 && el._key === key) requestAnimationFrame(tick);
+      requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    setTimeout(finish, 1100);   // страховка: кадры могут не приходить (скрытая вкладка, медленная отрисовка)
+  }
+
+  // ---------- слайд «Живое демо»: со стенда — QR входа, без стенда — запись ----------
+  // Адрес входа знает только стенд (и только с ключом ведущего, который лежит в браузере пульта и режиссёра).
+  // На сайте без стенда и у зрителя без ключа остаётся кнопка «Смотреть запись демо» — пустого слайда нет.
+  function initLive() {
+    const box = $('#live-join');
+    if (!box) return;
+    let key = null;
+    try { key = localStorage.getItem('sabyr.stageKey'); } catch { /* приватный режим */ }
+    if (!key || !window.qrcode) return;
+    let shown = '';
+    const load = () => fetch('/api/stage/current', { headers: { 'X-Stage-Key': key, Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((st) => {
+        if (!st || !st.join_path) return;
+        const url = `${(st.public_url || location.origin).replace(/\/+$/, '')}${st.join_path}`;
+        // адрес этой же машины телефон в зале не откроет — тогда остаётся кнопка записи
+        if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname)) return;
+        if (url === shown) return;                       // адрес туннеля мог смениться — тогда перерисовываем
+        const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make();
+        const n = qr.getModuleCount(); const q = 2; let path = '';
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) path += `M${c + q} ${r + q}h1v1h-1z`;
+        $('#live-qr').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges">`
+          + `<rect width="100%" height="100%" fill="#FFFFFF"/><path d="${path}" fill="#0F1B2A"/></svg>`;
+        $('#live-url').textContent = url.replace(/^https?:\/\//, '');
+        $('#live-video').pause();
+        box.dataset.mode = 'qr';
+        shown = url;
+      })
+      .catch(() => { /* стенда нет или ключ не подошёл — остаётся кнопка записи */ });
+    load();
+    setInterval(load, 15000);
+  }
+
+  // Кнопка и запись лежат под слоем #catch, который ловит щелчки для перелистывания: проверяем попадание сами
+  function liveClick(e) {
+    const box = $('#live-join');
+    if (!box || box.dataset.mode === 'qr' || !box.closest('.slide').classList.contains('on')) return false;
+    const hit = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+    const video = $('#live-video');
+    if (box.dataset.mode === 'playing' && hit(video)) {
+      if (video.ended) video.currentTime = 8;
+      if (video.paused) video.play().catch(() => {}); else video.pause();
+      return true;
+    }
+    if (box.dataset.mode !== 'playing' && hit($('#live-watch'))) {
+      box.dataset.mode = 'playing';
+      if (!video.src) video.src = `${video.dataset.src}#t=8`;   // первые секунды записи — QR давно закрытого адреса
+      else video.currentTime = 8;
+      video.play().catch(() => {});
+      return true;
+    }
+    return false;
   }
 
   function nextLabel() {
@@ -110,13 +170,16 @@
         const show = visibleAt(el, s);
         el.classList.toggle('in', show);
         if (show && el.dataset.count != null) count(el);
-        if (!show) el._key = null;
         if (el.tagName === 'VIDEO') {
           if (show && !el._on) { el._on = true; el.currentTime = 0; el.play().catch(() => {}); }
           if (!show && el._on) { el._on = false; el.pause(); }
         }
       });
-      $$('[data-count]:not([data-in]):not([data-only]):not([data-out])', sl).forEach(count);
+      // число внутри блока, который появляется по шагам, считается, когда появился сам блок
+      $$('[data-count]:not([data-in]):not([data-only]):not([data-out])', sl).forEach((el) => {
+        const host = el.closest('[data-in], [data-only], [data-out]');
+        if (!host || !sl.contains(host) || visibleAt(host, s)) count(el);
+      });
     });
     document.body.dataset.slide = slides[i].id || String(i);
     window.SabyrScene?.setBeat(slides[i].id, s, !!snap); // трёхмерная сцена (scene.js) показывает тот же шаг
@@ -446,7 +509,8 @@
     const begin = () => { $('#start').hidden = true; film.k = 0; play(); wake(); };
     $('#start').addEventListener('click', begin);
     $('#pl-play').addEventListener('click', () => (film.playing ? pause() : play()));
-    $('#catch').addEventListener('click', () => {
+    $('#catch').addEventListener('click', (e) => {
+      if (liveClick(e)) return;
       if (!$('#start').hidden || !$('#end').hidden) return;
       // на телефоне первое касание только показывает плеер; пауза — вторым касанием или кнопкой
       if (touch && film.playing && performance.now() - wokeAt < 600) return;
@@ -495,6 +559,8 @@
     wake();
   }
 
+  initLive();
+
   // ---------- слайды вручную ----------
   function slidesView() {
     document.body.classList.add('audience', 'manual');
@@ -536,6 +602,7 @@
     $('#fs-toggle').addEventListener('click', fullscreen);
     // касание: правая часть сцены — вперёд, левая треть — назад
     $('#catch').addEventListener('click', (e) => {
+      if (liveClick(e)) return;
       const box = e.currentTarget.getBoundingClientRect();
       if ((e.clientX - box.left) / box.width < 0.3) prev(); else next();
     });
