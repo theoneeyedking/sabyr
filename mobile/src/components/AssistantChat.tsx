@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { ApiError } from '../api/client';
 import type { AssistantResponse, ChatMessage } from '../api/types';
 import { assistantOrder, clipUrl } from '../lib/listen';
+import { withRetry } from '../lib/retry';
 import { useApp } from '../state/AppContext';
 import { colors, font, fonts, radius, space, noOutline } from '../theme';
 import { Icon } from './Icon';
@@ -45,16 +46,19 @@ export function AssistantChat({
     onUpdateRef.current(res);
   }, []);
 
+  const autoRetry = !!flags.auto_retry;
   const start = useCallback(async () => {
     setBusy(true);
     try {
-      apply(await api.assistant(transferId));
+      // Флаг auto_retry: первый вопрос помощника при обрыве связи запрашивается повторно. Это безопасно: без реплики
+      // клиента сервер отдаёт уже созданный вопрос, а не создаёт второй. Реплики клиента сами не повторяются.
+      apply(autoRetry ? await withRetry(() => api.assistant(transferId)) : await api.assistant(transferId));
     } catch {
       setUnavailable(true); // сервис помощника не отвечает — остальной экран работает без него
     } finally {
       setBusy(false);
     }
-  }, [api, apply, transferId]);
+  }, [api, apply, transferId, autoRetry]);
 
   useEffect(() => {
     if (started.current) return;

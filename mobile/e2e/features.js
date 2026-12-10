@@ -499,6 +499,86 @@ const FEATURES = {
       await desk.context().close();
     },
   },
+  // Повтор проверки при обрыве связи: ответ на проверку перевода теряется дважды — приложение повторяет само,
+  // на экране «Проверяем…», а перевод, запрос доверенному лицу и запись в журнале остаются одни
+  auto_retry: {
+    title: 'Повтор проверки при обрыве связи', flags: ['auto_retry'],
+    async run({ page, code, shot, note }) {
+      await openTransfer(page, code);
+      await op('POST', `/api/stage/${code}/call`, { on_call: true });
+      await page.click(tid('tile-transfer'));
+      await page.waitForSelector(tid('signals-note'), { timeout: 30000 });
+      await page.fill(tid('input-amount'), '1500000');
+      const tries = [];
+      await page.route('**/api/transfers/check', async (route) => {
+        const n = tries.push({ key: route.request().headers()['idempotency-key'] || '', at: Date.now() });
+        if (n === 1) {
+          // обрыв посреди проверки: запрос до сервера дошёл и выполняется, а приложение ответа уже не получит
+          route.fetch({ timeout: 60000 }).catch(() => undefined);
+          await sleep(700);
+          await route.abort('connectionreset');
+        } else if (n === 2) {
+          // обрыв после проверки: сервер ответил, ответ потерялся по дороге
+          await route.fetch({ timeout: 60000 }).catch(() => undefined);
+          await route.abort('connectionreset');
+        } else {
+          await route.continue();
+        }
+      });
+      // первый вопрос помощника тоже теряется один раз: сервер ответил, ответ не дошёл
+      let chatTries = 0;
+      await page.route('**/api/assistant/message', async (route) => {
+        chatTries += 1;
+        if (chatTries === 1) {
+          await route.fetch({ timeout: 60000 }).catch(() => undefined);
+          await route.abort('connectionreset');
+        } else {
+          await route.continue();
+        }
+      });
+      await shot('before');
+      await page.click(tid('transfer-continue'));
+      // пока идут повторы, клиент видит шаги проверки, а не ошибку
+      let sawError = false;
+      const watch = setInterval(() => {
+        page.$(tid('error-note')).then((el) => { if (el) sawError = true; }).catch(() => undefined);
+      }, 250);
+      try {
+        while (tries.length < 2) await sleep(100);
+        await page.waitForSelector(tid('check-steps'), { timeout: 5000 });
+        const label = (await page.textContent(tid('transfer-continue'))).trim();
+        must(/Проверяем|Тексеріп/.test(label), `на кнопке во время повтора: «${label}»`);
+        await shot('retrying');
+        await page.waitForSelector(tid('reasons'), { timeout: 60000 });
+        await page.waitForSelector(tid('trusted-pending'), { timeout: 30000 });
+      } finally {
+        clearInterval(watch);
+      }
+      await page.unroute('**/api/transfers/check');
+      must(!sawError, 'во время повтора клиент увидел ошибку');
+      // помощник: вопрос появился сам, без «Помощник недоступен», и он один
+      await page.waitForSelector(tid('chat-quick-0'), { timeout: 60000 });
+      must(!(await page.$(tid('chat-unavailable'))), 'клиент увидел «Помощник недоступен»');
+      must(chatTries === 2, `запросов к помощнику: ${chatTries}, ждали 2`);
+      await page.unroute('**/api/assistant/message');
+      must(tries.length === 3, `запросов проверки: ${tries.length}, ждали 3`);
+      must(tries[0].key.length >= 16 && tries.every((t) => t.key === tries[0].key), 'ключ повтора не один и тот же');
+      must(tries[1].at - tries[0].at >= 1900 && tries[2].at - tries[1].at >= 1900, 'пауза между повторами меньше 2 с');
+      // одна проверка — один перевод, один запрос доверенному лицу, одна запись в журнале
+      let bank;
+      for (let i = 0; i < 40; i++) {
+        bank = await op('GET', `/api/stage/${code}/bank`);
+        if (bank.feed.length && bank.feed.every((t) => t.ledger_records >= 1)) break;
+        await sleep(1000);
+      }
+      must(bank.feed.length === 1 && bank.counters.checked === 1, `переводов в кабинете банка: ${bank.feed.length}`);
+      must(bank.feed[0].ledger_records === 1, `записей в журнале: ${bank.feed[0].ledger_records}`);
+      must(bank.feed[0].trusted && bank.feed[0].trusted.status === 'pending', 'нет запроса доверенному лицу');
+      must(bank.feed[0].assistant_turns === 1, `вопросов помощника: ${bank.feed[0].assistant_turns}`);
+      note(`запросов 3, ключ один; переводов 1, записей в журнале 1; паузы ${tries[1].at - tries[0].at} и ${tries[2].at - tries[1].at} мс`);
+      await shot('after');
+    },
+  },
 };
 
 // ---------------------------------------------------------------- прогон

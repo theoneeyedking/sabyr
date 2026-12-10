@@ -1338,8 +1338,16 @@ paths:
       operationId: transfers_check_create
       description: 'Считает риск 0–100 (контекст отправителя + паспорт получателя
         + межбанковский реестр) и возвращает действие: allow (< 40), warn (40–70),
-        cooldown (> 70: пауза 15 минут и запрос доверенному лицу).'
+        cooldown (> 70: пауза 15 минут и запрос доверенному лицу). С флагом auto_retry
+        приложение шлёт заголовок Idempotency-Key и после обрыва сети повторяет запрос:
+        по тому же ключу возвращается уже созданный перевод.'
       summary: Оценка риска перед переводом
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Ключ повтора запроса, 16–64 символа (буквы, цифры, - и _)
       tags:
       - transfers
       requestBody:
@@ -1370,6 +1378,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: ''
         '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: ''
+        '409':
           content:
             application/json:
               schema:

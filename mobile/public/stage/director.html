@@ -138,9 +138,9 @@ const params = new URLSearchParams(location.search);
 const channel = new BroadcastChannel('sabyr-director');
 const clock = (s) => `${s < 0 ? '−' : ''}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, '0')}`;
 const BACKUP = (n) => `/stage/backup/scene-${n}.mp4`;
-// флаги, без которых сцены показа пусты; голос помощника — по желанию (нужен сервис речи)
+// флаги, без которых сцены показа пусты, и страховка от обрыва связи (auto_retry); голос помощника — по желанию (нужен сервис речи)
 const SHOW_FLAGS = ['stage_director', 'recent_call', 'call_banner', 'next_steps', 'dispute_dossier', 'no_questions_rate',
-  'bank_graph', 'shadow_mode', 'recipient_guard'];
+  'bank_graph', 'shadow_mode', 'recipient_guard', 'auto_retry'];
 const OPTIONAL_FLAGS = ['assistant_voice'];
 
 let state = null;            // состояние сцены от сервера

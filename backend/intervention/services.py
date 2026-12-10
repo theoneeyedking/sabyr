@@ -75,7 +75,10 @@ def find_recipient(text: str) -> Account | None:
     return Account.objects.select_related("owner", "bank").filter(number=re.sub(r"\s", "", text).upper()).first()
 
 
-def check_transfer(client: Client, recipient_number: str, amount: Decimal, signals: dict) -> tuple[Transfer, dict]:
+def check_transfer(client: Client, recipient_number: str, amount: Decimal, signals: dict,
+                   idem_key: str | None = None) -> tuple[Transfer, dict]:
+    """Оценить перевод и создать его. `idem_key` — ключ повтора запроса (флаг auto_retry): запоминается в той же
+    транзакции, что и перевод."""
     sender = client.main_account
     recipient = find_recipient(recipient_number)
     if recipient is None:
@@ -138,6 +141,10 @@ def check_transfer(client: Client, recipient_number: str, amount: Decimal, signa
             ledger.record_warning(transfer, ledger.SHOWN, warning=_warning_payload(transfer))
         if shadow_decision is not None:
             shadow.record(transfer, shadow_decision)
+        if idem_key:
+            from features import retry   # features читает модели перевода — импорт здесь, без цикла
+
+            retry.remember(client, idem_key, transfer)
     return transfer, ledger_info
 
 

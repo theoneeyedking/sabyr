@@ -86,10 +86,11 @@ export function createApi(cfg: ApiConfig) {
     setLang: (lang: Lang) => request<Client>(cfg, 'PATCH', '/api/me', { lang }),
     history: (limit = 30) =>
       request<{ items: HistoryItem[] }>(cfg, 'GET', `/api/transfers/history?limit=${limit}`).then((r) => r.items),
-    check: (recipientAccount: string, amount: number, signals: TransferSignals) =>
+    /** `retryKey` (флаг auto_retry): по этому ключу сервер на повтор отдаёт тот же перевод, а не создаёт второй. */
+    check: (recipientAccount: string, amount: number, signals: TransferSignals, retryKey?: string) =>
       request<TransferState>(cfg, 'POST', '/api/transfers/check', {
         recipient_account: recipientAccount, amount: String(amount), signals,
-      }),
+      }, retryKey ? { 'Idempotency-Key': retryKey } : {}),
     transfer: (id: string) => request<TransferState>(cfg, 'GET', `/api/transfers/${id}`),
     confirm: (id: string, decision: 'confirm' | 'cancel', onCall = false) =>
       request<TransferState>(cfg, 'POST', '/api/transfers/confirm', { transfer_id: id, decision, on_call: onCall }),

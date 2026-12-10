@@ -7,6 +7,7 @@ import { Button, Caption, ErrorNote, Screen } from '../components/ui';
 import { formatAmountInput, formatMoney, normalizeAccount, parseAmountInput } from '../lib/money';
 import { recentRecipients, type Recipient } from '../lib/protection';
 import { looksLikePhone } from '../lib/call';
+import { newRetryKey, withRetry } from '../lib/retry';
 import type { ScreenProps } from '../navigation';
 import { useApp } from '../state/AppContext';
 import { colors, font, fonts, radius, shadow, space, noOutline } from '../theme';
@@ -75,13 +76,29 @@ export function TransferScreen({ navigation }: ScreenProps<'Transfer'>) {
   // Получатель — номер телефона или номер счёта; что именно, решает сервер.
   const ready = (looksLikePhone(account) || normalizeAccount(account).length >= 16) && value > 0;
 
+  const retryKey = useRef<{ what: string; key: string } | null>(null);   // флаг auto_retry
+
   const submit = async () => {
     if (!ready || busy) return;
     setBusy(true);
     setError(null);
     try {
       // Сигналы снимаются в момент нажатия «Продолжить».
-      const state = await api.check(normalizeAccount(account), value, currentSignals());
+      const to = normalizeAccount(account);
+      const signals = currentSignals();
+      // Флаг auto_retry: ответ потерялся в сети — повторяем сами с тем же ключом (сервер отдаст тот же перевод),
+      // на экране всё это время «Проверяем…», а не ошибка.
+      // Ключ тот же, пока не изменились получатель и сумма: если ошибка всё же показана и человек нажал ещё раз,
+      // сервер отдаст уже созданный перевод.
+      let key: string | undefined;
+      if (flags.auto_retry) {
+        const what = `${to}|${value}`;
+        if (retryKey.current?.what !== what) retryKey.current = { what, key: newRetryKey() };
+        key = retryKey.current.key;
+      }
+      const state = key
+        ? await withRetry(() => api.check(to, value, signals, key))
+        : await api.check(to, value, signals);
       navigation.replace(state.action === 'allow' ? 'Confirm' : 'Sabyr', { transfer: state });
     } catch (e) {
       setError(describeError(e));

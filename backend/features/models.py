@@ -75,3 +75,17 @@ class Heartbeat(models.Model):
     name = models.CharField(max_length=32, unique=True)
     detail = models.JSONField(default=dict)
     at = models.DateTimeField(auto_now=True)
+
+
+class CheckKey(models.Model):
+    """Ключ повтора запроса проверки перевода (флаг auto_retry): по нему повтор получает тот же перевод."""
+    # db_constraint=False: прежняя («золотая») версия кода этой таблицы не знает и при сбросе демо строки не удалит —
+    # с ограничением в базе её удаление клиентов и переводов падало бы. Осиротевшая строка безвредна.
+    client = models.ForeignKey("bank.Client", on_delete=models.CASCADE, related_name="check_keys", db_constraint=False)
+    key = models.CharField(max_length=64)
+    transfer = models.OneToOneField("bank.Transfer", on_delete=models.CASCADE, related_name="check_key",
+                                    db_constraint=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client", "key"], name="check_key_once_per_client")]

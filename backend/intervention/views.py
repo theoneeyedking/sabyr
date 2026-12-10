@@ -1,10 +1,12 @@
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from bank.models import Transfer
+from features import retry
 from flags import services as flags
+from ledgerclient import service as ledger
 from sabyr.api import lang_of
 from stage import services as stage_services
 
@@ -21,8 +23,11 @@ class _ReportSerializer(serializers.Serializer):
     summary="Оценка риска перед переводом",
     description="Считает риск 0–100 (контекст отправителя + паспорт получателя + межбанковский реестр) и "
                 "возвращает действие: allow (< 40), warn (40–70), cooldown (> 70: пауза 15 минут и запрос "
-                "доверенному лицу).",
-    request=CheckRequestSerializer, responses={200: TransferStateSerializer, 400: ErrorSerializer, 404: ErrorSerializer},
+                "доверенному лицу). С флагом auto_retry приложение шлёт заголовок Idempotency-Key и после "
+                "обрыва сети повторяет запрос: по тому же ключу возвращается уже созданный перевод.",
+    parameters=[OpenApiParameter("Idempotency-Key", str, OpenApiParameter.HEADER, required=False,
+                                 description="Ключ повтора запроса, 16–64 символа (буквы, цифры, - и _)")],
+    request=CheckRequestSerializer, responses={200: TransferStateSerializer, 400: ErrorSerializer, 404: ErrorSerializer, 409: ErrorSerializer},
     tags=["transfers"])
 @api_view(["POST"])
 def check(request):
@@ -32,9 +37,26 @@ def check(request):
     if not flags.enabled("recent_call"):
         signals.pop("recent_call_seconds", None)   # без флага сигнал не учитывается и не хранится
     signals = stage_services.apply_session_signals(request.user, signals)   # «звонок» с пульта живого демо
-    with stage_services.llm_policy(request.user):   # живое демо: LLM — только сессии на экране сцены
-        transfer, ledger_info = services.check_transfer(
-            request.user, s.validated_data["recipient_account"], s.validated_data["amount"], signals)
+    recipient, amount = s.validated_data["recipient_account"], s.validated_data["amount"]
+
+    def run(idem_key=None):
+        with stage_services.llm_policy(request.user):   # живое демо: LLM — только сессии на экране сцены
+            return services.check_transfer(request.user, recipient, amount, signals, idem_key=idem_key)
+
+    key = retry.key_from(request)   # флаг auto_retry: приложение повторяет запрос после обрыва сети
+    if key is None:
+        transfer, ledger_info = run()
+        return Response(services.present_transfer(transfer, lang_of(request), ledger_info))
+    with retry.locked(request.user, key):
+        done = retry.find(request.user, key)
+        if done is None:
+            transfer, ledger_info = run(key)
+        else:
+            # повтор: перевод уже создан первым запросом — отдаём его, ничего не создавая и не записывая
+            found = services.find_recipient(recipient)
+            retry.must_match(done, found.id if found else None, amount)
+            transfer = services.refresh_transfer(request.user, done.id)
+            ledger_info = ledger.lookup_flags(request.user.bank_id, transfer.recipient_account)
     return Response(services.present_transfer(transfer, lang_of(request), ledger_info))
 
 
