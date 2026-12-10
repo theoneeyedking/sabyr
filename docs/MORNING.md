@@ -15,7 +15,7 @@ make show-day
 | № | Команда | Что делает |
 |---|---|---|
 | 1 | `make demo-reset COMPOSE="docker compose -f docker-compose.yml -f docker-compose.prod.yml"` | чистый лист: новый реестр, свежие данные героев |
-| 2 | `make stage-up-golden` | проверенная версия (golden-8), публичный адрес, QR |
+| 2 | `make stage-up-golden` | проверенная версия (golden-9), публичный адрес, QR |
 | 3 | `make tunnel-watch` | сторож: сам поднимет упавший адрес и перепишет QR |
 | 4 | `make final-check` | последняя проверка |
 
